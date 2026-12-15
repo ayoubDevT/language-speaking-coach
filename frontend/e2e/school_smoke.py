@@ -1,0 +1,98 @@
+"""Requires AI_MODE=demo, a dedicated test database and an existing teacher account.
+Set TEACHER_EMAIL and TEACHER_PASSWORD. Creates a class and disposable student;
+leaves the class at the end. Never run on a production database.
+"""
+import os,uuid
+from playwright.sync_api import sync_playwright,expect
+from ui_helpers import navigate, check_accessibility, choose_role
+url=os.getenv('APP_URL','http://127.0.0.1:4200')
+with sync_playwright() as p:
+ browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH','/usr/bin/chromium'),headless=True,args=['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
+ errors=[]
+ teacher=browser.new_page()
+ student=browser.new_page(permissions=['microphone'])
+ for page in [teacher,student]:page.on('pageerror',lambda e:errors.append(str(e)))
+ teacher.goto(url)
+ choose_role(teacher, 'TEACHER')
+ teacher.get_by_label('Adresse e-mail',exact=True).fill(os.environ['TEACHER_EMAIL'])
+ teacher.get_by_label('Mot de passe',exact=True).fill(os.environ['TEACHER_PASSWORD'])
+ teacher.get_by_role('button',name='Se connecter',exact=True).click()
+ expect(teacher.get_by_role('heading',name='Tableau de bord enseignant')).to_be_visible()
+ classroom='Classe navigateur '+str(uuid.uuid4())[:8]
+ teacher.get_by_role('button',name='Nouvelle classe',exact=True).click()
+ teacher.get_by_label('Nom de la classe',exact=True).fill(classroom)
+ teacher.get_by_role('button',name='Créer la classe',exact=True).click()
+ expect(teacher.locator('.class-banner h2')).to_have_text(classroom)
+ invite=teacher.locator('.invite-code');expect(invite).to_be_visible();code=invite.inner_text()
+ teacher.get_by_role('combobox',name='Exercice du catalogue',exact=True).select_option(label='Une nouvelle journée · FR')
+ teacher.get_by_role('button',name='Affecter cet exercice',exact=True).click()
+ expect(teacher.get_by_role('button',name='Retirer l’exercice Une nouvelle journée',exact=True)).to_be_visible()
+ teacher.get_by_text('Créer un exercice pour cette classe',exact=True).click()
+ title='Lecture de la classe '+str(uuid.uuid4())[:8]
+ teacher.get_by_label('Titre',exact=True).fill(title)
+ teacher.get_by_label('Consigne',exact=True).fill('Lisez tranquillement.')
+ teacher.get_by_label('Texte de référence',exact=True).fill('Bonjour je pratique')
+ teacher.get_by_role('button',name='Créer et affecter',exact=True).click()
+ expect(teacher.locator('.teacher-assignments')).to_contain_text(title)
+ student.goto(url)
+ choose_role(student)
+ student.get_by_role('button',name='Créer un compte étudiant',exact=True).click()
+ student.get_by_label('Nom',exact=True).fill('Étudiant Classe Test')
+ student.get_by_label('Adresse e-mail',exact=True).fill(f'school-{uuid.uuid4()}@example.com')
+ student.get_by_label('Mot de passe',exact=True).fill('School-student-password-2026')
+ student.get_by_role('button',name='Créer mon compte',exact=True).click()
+ expect(student.get_by_role('status')).to_contain_text('Compte créé')
+ student.get_by_label('Mot de passe',exact=True).fill('School-student-password-2026')
+ student.get_by_role('button',name='Se connecter',exact=True).click()
+ navigate(student, 'Mes classes')
+ expect(student.get_by_role('heading',name='Mes classes',exact=True)).to_be_visible()
+ student.get_by_label('Code d’invitation',exact=True).fill(code)
+ student.get_by_role('button',name='Rejoindre la classe',exact=True).click()
+ expect(student.get_by_role('heading',name=classroom,exact=True)).to_be_visible()
+ student.get_by_role('button',name=title,exact=False).click()
+ expect(student.locator('.class-sharing')).to_contain_text(classroom)
+ student.get_by_role('checkbox').check()
+ for iteration in range(2):
+  navigate(student, 'S’entraîner')
+  student.get_by_role('button',name='Enregistrer' if iteration == 0 else 'Réenregistrer',exact=True).click()
+  expect(student.get_by_role('button',name='Arrêter',exact=True)).to_be_enabled()
+  student.wait_for_timeout(1000)
+  student.get_by_role('button',name='Arrêter',exact=True).click()
+  student.locator('audio').wait_for()
+  student.get_by_role('button',name='Afficher un rapport de démonstration',exact=True).click()
+  expect(student.get_by_role('region',name='Rapport de session')).to_contain_text('DÉMONSTRATION')
+  navigate(student, 'Mes sessions')
+  expect(student.locator('.history article')).to_have_count(iteration+1)
+ # Real and demo curves are separated.
+ navigate(student, 'Ma progression')
+ student.get_by_role('combobox',name='Type de résultats',exact=True).select_option('N8N')
+ expect(student.locator('app-progress-chart')).to_contain_text('Aucun rapport pour ces filtres')
+ student.get_by_role('combobox',name='Type de résultats',exact=True).select_option('DEMO')
+ expect(student.locator('app-progress-chart svg circle')).to_have_count(2)
+ student.locator('app-progress-chart svg circle').first.focus()
+ expect(student.locator('app-progress-chart [aria-live="polite"]')).to_contain_text(title)
+ teacher.get_by_role('combobox',name='Type de résultats',exact=True).select_option('DEMO')
+ teacher.get_by_role('button',name='Voir Étudiant Classe Test',exact=True).click()
+ detail=teacher.get_by_role('region',name='Détail étudiant')
+ expect(detail.locator('svg circle')).to_have_count(2)
+ detail.get_by_role('button',name='Ouvrir le rapport',exact=False).first.click()
+ expect(teacher.get_by_role('region',name='Rapport partagé')).to_contain_text('Bonjour je pratique')
+ check_accessibility(teacher)
+ # Mobile layout has no horizontal page overflow.
+ for page in [teacher,student]:
+  page.set_viewport_size({'width':390,'height':844})
+  assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),'Mobile overflow'
+  check_accessibility(page)
+ # Leaving revokes classroom access but preserves personal results.
+ navigate(student, 'Mes classes')
+ student.get_by_role('button',name='Quitter cette classe',exact=True).click()
+ student.get_by_role('dialog').get_by_role('button',name='Quitter la classe',exact=True).click()
+ expect(student.get_by_role('heading',name=classroom,exact=True)).to_have_count(0)
+ teacher.get_by_role('button',name='Actualiser',exact=True).click()
+ expect(teacher.get_by_role('button',name='Voir Étudiant Classe Test',exact=True)).to_have_count(0)
+ navigate(student, 'Ma progression')
+ student.get_by_role('combobox',name='Type de résultats',exact=True).select_option('DEMO')
+ expect(student.locator('app-progress-chart svg circle')).to_have_count(2)
+ assert not errors,errors
+ browser.close()
+ print('PASS: teacher class/exercise creation, assignment, invitation, shared analysis, curves, student report, mobile, leaving and personal-history preservation.')

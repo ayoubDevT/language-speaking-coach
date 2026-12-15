@@ -1,0 +1,667 @@
+<section class="school" aria-label="Classes et progression">
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">
+        {{
+          user().role === "TEACHER"
+            ? "ACCOMPAGNER CHAQUE PRISE DE
+        PAROLE"
+            : view() === "progress"
+              ? "PETIT À PETIT, PLUS À L’AISE"
+              : "APPRENDRE,
+        ENSEMBLE"
+        }}
+      </p>
+      <h1>
+        {{
+          user().role === "TEACHER"
+            ? "Tableau de bord
+        enseignant"
+            : view() === "progress"
+              ? "Ma progression"
+              : "Mes classes"
+        }}
+      </h1>
+      <p>
+        {{
+          user().role === "TEACHER"
+            ? "Un même espace pour vos classes, leurs
+        exercices et les progrès de vos étudiants."
+            : view() === "progress"
+              ? "Vos
+        retours d’entraînement, pour voir le chemin parcouru."
+              : "Retrouvez les
+        exercices proposés par votre enseignant."
+        }}
+      </p>
+    </div>
+    @if (user().role === "TEACHER") {
+      <button
+        class="btn btn-primary"
+        [disabled]="busy()"
+        (click)="creatingClass.set(!creatingClass())"
+      >
+        <app-icon name="plus" />Nouvelle classe
+      </button>
+    }
+  </div>
+  @if (error()) {
+    <div class="notice notice-warning" role="alert">
+      <app-icon name="info" /><span>{{ error() }}</span
+      ><button class="text-button" [disabled]="busy()" (click)="refresh()">
+        Réessayer
+      </button>
+    </div>
+  }
+  @if (message()) {
+    <div class="notice notice-success" role="status">
+      <app-icon name="check" /><span>{{ message() }}</span>
+    </div>
+  }
+  @if (user().role === "TEACHER") {
+    @if (creatingClass() || (!loading() && !error() && !classes().length)) {
+      <section class="panel new-class-panel">
+        <div class="panel-title">
+          <span class="icon-tile lavender"><app-icon name="people" /></span>
+          <div>
+            <h2>Une nouvelle classe, de nouveaux échanges.</h2>
+            <p>
+              Donnez-lui un nom. Un code permettra à vos étudiants de la
+              rejoindre.
+            </p>
+          </div>
+        </div>
+        <form
+          class="inline-form"
+          (ngSubmit)="createClass()"
+          #classForm="ngForm"
+        >
+          <label for="new-class-name"
+            >Nom de la classe<input
+              id="new-class-name"
+              name="className"
+              [(ngModel)]="className"
+              required
+              maxlength="100"
+              placeholder="Ex. Anglais · Groupe B1"
+              [disabled]="busy()" /></label
+          ><button
+            class="btn btn-primary"
+            [disabled]="busy() || classForm.invalid"
+          >
+            @if (busy()) {
+              <span class="spinner"></span>
+            }
+            Créer la classe<app-icon name="arrow" />
+          </button>
+          @if (classes().length) {
+            <button
+              type="button"
+              class="text-button"
+              [disabled]="busy()"
+              (click)="creatingClass.set(false)"
+            >
+              Annuler
+            </button>
+          }
+        </form>
+      </section>
+    }
+    @if (classes().length) {
+      <nav class="class-list" aria-label="Mes classes">
+        @for (classroom of classes(); track classroom.id) {
+          <button
+            [class.active]="selectedClass() === classroom.id"
+            [attr.aria-pressed]="selectedClass() === classroom.id"
+            [disabled]="busy()"
+            (click)="selectClass(classroom.id)"
+          >
+            <span class="class-selector-icon"><app-icon name="people" /></span
+            ><span
+              ><strong>{{ classroom.name }}</strong
+              ><small>{{ classroom.studentCount }} étudiants</small></span
+            ><app-icon name="chevron" />
+          </button>
+        }
+      </nav>
+    }
+  }
+  @if (user().role === "STUDENT" && view() === "classes") {
+    <section class="join-panel">
+      <span class="join-icon"><app-icon name="people" /></span>
+      <div>
+        <h2>Votre classe vous attend.</h2>
+        <p>
+          Saisissez le code reçu de votre enseignant pour retrouver ses
+          exercices.
+        </p>
+        <form class="inline-form" (ngSubmit)="join()" #joinForm="ngForm">
+          <label for="class-code"
+            >Code d’invitation<input
+              id="class-code"
+              name="code"
+              [(ngModel)]="code"
+              required
+              maxlength="30"
+              autocomplete="off"
+              placeholder="Collez votre code ici"
+              [disabled]="busy() || locked()" /></label
+          ><button
+            class="btn btn-primary"
+            [disabled]="busy() || locked() || joinForm.invalid"
+          >
+            Rejoindre la classe<app-icon name="arrow" />
+          </button>
+        </form>
+      </div>
+    </section>
+    @if (loading()) {
+      <div class="loading-state" role="status">
+        <span class="spinner"></span>Chargement de vos classes…
+      </div>
+    }
+    @if (!loading() && !error()) {
+      @for (item of studentClasses(); track item.classroom.id) {
+        <article class="panel class-box">
+          <div class="section-heading">
+            <div class="class-title">
+              <span class="icon-tile lavender"><app-icon name="people" /></span>
+              <div>
+                <h2>{{ item.classroom.name }}</h2>
+                <p>Avec {{ item.classroom.teacherName }}</p>
+              </div>
+            </div>
+            <button
+              class="text-button danger-text"
+              [disabled]="busy() || locked()"
+              (click)="leave(item.classroom.id)"
+            >
+              Quitter cette classe
+            </button>
+          </div>
+          <div class="assignment-list">
+            @for (exercise of item.exercises; track exercise.id) {
+              <button
+                class="assignment-card"
+                [disabled]="locked() || busy()"
+                (click)="pick(exercise, item.classroom)"
+              >
+                <span class="icon-tile mint"><app-icon name="book" /></span
+                ><span
+                  ><small
+                    >{{ exercise.language.toUpperCase() }} ·
+                    {{ exercise.level }}</small
+                  ><strong>{{ exercise.title }}</strong></span
+                ><app-icon name="arrow" />
+              </button>
+            } @empty {
+              <div class="compact-empty">
+                <app-icon name="book" />
+                <p>
+                  Aucun exercice affecté pour le moment. Ils apparaîtront ici
+                  dès que votre enseignant les aura ajoutés.
+                </p>
+              </div>
+            }
+          </div>
+        </article>
+      } @empty {
+        <div class="panel empty-state">
+          <span class="empty-icon"><app-icon name="people" /></span>
+          <h2>Pas encore de classe ?</h2>
+          <p>
+            Demandez un code à votre enseignant. Vous pouvez continuer à vous
+            entraîner en autonomie.
+          </p>
+        </div>
+      }
+    }
+    <div class="notice notice-info">
+      <app-icon name="shield" />
+      <div>
+        <strong>Un partage qui reste entre vous et votre enseignant.</strong>
+        <p>
+          Seules les sessions réalisées depuis un exercice de cette classe sont
+          partagées. Vos entraînements personnels restent privés.
+        </p>
+      </div>
+    </div>
+  }
+  @if (
+    view() === "progress" || (user().role === "TEACHER" && selectedClass())
+  ) {
+    <div class="filters filter-panel">
+      <label
+        >Résultats<select
+          aria-label="Type de résultats"
+          [(ngModel)]="source"
+          (ngModelChange)="refresh()"
+        >
+          <option value="N8N">Analyses réelles</option>
+          <option value="DEMO">Démonstration</option>
+        </select></label
+      ><label
+        >Langue<select
+          aria-label="Langue de progression"
+          [(ngModel)]="language"
+          (ngModelChange)="refresh()"
+        >
+          <option value="all">Toutes les langues</option>
+          <option value="fr">Français</option>
+          <option value="en">Anglais</option>
+        </select></label
+      ><button
+        class="btn btn-secondary"
+        [disabled]="busy() || loading() || dashboardLoading()"
+        (click)="refresh()"
+      >
+        <app-icon name="refresh" />Actualiser
+      </button>
+    </div>
+  }
+  @if (user().role === "STUDENT" && view() === "progress") {
+    @if (loading()) {
+      <div class="panel loading-state" role="status">
+        <span class="spinner"></span>Votre progression se prépare…
+      </div>
+    } @else if (progress(); as data) {
+      <div class="panel progress-panel">
+        <div class="section-heading">
+          <div>
+            <h2>Une vue sur votre évolution</h2>
+            <p>Chaque point correspond à une session analysée.</p>
+          </div>
+          <span class="status-tag"
+            ><app-icon name="chart" />{{
+              data.source === "DEMO"
+                ? "Exemples"
+                : "Vos
+        analyses"
+            }}</span
+          >
+        </div>
+        <app-progress-chart [data]="data" />
+      </div>
+    }
+  }
+  @if (dashboardLoading()) {
+    <div class="panel loading-state" role="status">
+      <span class="spinner"></span>Chargement des résultats de la classe…
+    </div>
+  } @else if (dashboard(); as data) {
+    <section class="class-dashboard">
+      <div class="class-banner">
+        <div>
+          <span class="eyebrow">VOTRE CLASSE</span>
+          <h2>{{ data.classroom.name }}</h2>
+          <p>
+            {{ data.students.length }} étudiants inscrits ·
+            {{ data.exercises.length }} exercices proposés
+          </p>
+        </div>
+        <div class="invitation">
+          <span>Code d’invitation</span>
+          <div>
+            <strong class="invite-code">{{ data.classroom.inviteCode }}</strong
+            ><button
+              class="icon-button"
+              [attr.aria-label]="
+                copied() ? 'Code copié' : 'Copier le code d’invitation'
+              "
+              (click)="copyCode()"
+            >
+              <app-icon [name]="copied() ? 'check' : 'copy'" />
+            </button>
+          </div>
+          <small>{{
+            copied()
+              ? "Copié. Vous pouvez le partager."
+              : "À communiquer à vos
+          étudiants."
+          }}</small>
+        </div>
+      </div>
+      @if (source === "DEMO") {
+        <div class="notice notice-warning demo-notice">
+          <app-icon name="info" /><span
+            >Données de démonstration : ces scores ne mesurent pas les
+            compétences réelles.</span
+          >
+        </div>
+      }
+      <div class="summary-grid teacher-summary">
+        <article class="summary-card">
+          <span class="icon-tile lavender"><app-icon name="people" /></span>
+          <div>
+            <strong>{{ data.students.length }}</strong
+            ><span>Étudiants inscrits</span>
+          </div>
+        </article>
+        <article class="summary-card">
+          <span class="icon-tile peach"><app-icon name="mic" /></span>
+          <div>
+            <strong>{{ data.sessionCount }}</strong
+            ><span>Sessions partagées</span>
+          </div>
+        </article>
+        <article class="summary-card">
+          <span class="icon-tile mint"><app-icon name="chart" /></span>
+          <div>
+            <strong
+              >{{
+                data.progress.averageFluency === null
+                  ? "—"
+                  : data.progress.averageFluency.toFixed(1)
+              }}<small>/ 100</small></strong
+            ><span
+              >Fluidité moyenne · {{ data.progress.points.length }} rapports
+              filtrés</span
+            >
+          </div>
+        </article>
+      </div>
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h3>Les étudiants de votre classe</h3>
+            <p>Ouvrez un profil pour consulter ses retours et son évolution.</p>
+          </div>
+          <span class="count-badge">{{ data.students.length }}</span>
+        </div>
+        <div class="table-scroll">
+          <table class="students-table">
+            <caption class="sr-only">
+              Résultats partagés dans cette classe
+            </caption>
+            <thead>
+              <tr>
+                <th>Étudiant</th>
+                <th>Sessions</th>
+                <th>Rapports filtrés</th>
+                <th>Fluidité moyenne</th>
+                <th><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (student of data.students; track student.id) {
+                <tr>
+                  <td>
+                    <div class="student-cell">
+                      <span class="student-avatar">{{
+                        student.name.charAt(0).toUpperCase()
+                      }}</span
+                      ><span
+                        ><strong>{{ student.name }}</strong
+                        ><small>{{ student.email }}</small></span
+                      >
+                    </div>
+                  </td>
+                  <td>{{ student.sessionCount }}</td>
+                  <td>{{ student.progress.points.length }}</td>
+                  <td>
+                    <span class="table-score">{{
+                      student.progress.averageFluency === null
+                        ? "—"
+                        : student.progress.averageFluency.toFixed(1)
+                    }}</span>
+                  </td>
+                  <td>
+                    <div class="table-actions">
+                      <button
+                        class="btn btn-ghost"
+                        [disabled]="busy()"
+                        (click)="detail(student)"
+                        [attr.aria-label]="'Voir ' + student.name"
+                      >
+                        Voir le détail<app-icon name="arrow" /></button
+                      ><button
+                        class="icon-button danger-text"
+                        [disabled]="busy()"
+                        (click)="remove(student.id)"
+                        [attr.aria-label]="
+                          'Retirer ' + student.name + ' de la classe'
+                        "
+                      >
+                        <app-icon name="close" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5">
+                    <div class="empty-state">
+                      <span class="empty-icon"><app-icon name="people" /></span>
+                      <h3>Les premiers échanges commencent ici.</h3>
+                      <p>
+                        Partagez le code d’invitation pour accueillir vos
+                        étudiants.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h3>Les exercices de la classe</h3>
+            <p>Proposez un point de départ à chaque prise de parole.</p>
+          </div>
+          <span class="count-badge">{{ data.exercises.length }}</span>
+        </div>
+        <div class="teacher-assignments">
+          @for (exercise of data.exercises; track exercise.id) {
+            <div class="teacher-assignment">
+              <span class="icon-tile lavender"><app-icon name="book" /></span>
+              <div>
+                <strong>{{ exercise.title }}</strong
+                ><span
+                  >{{ exercise.language.toUpperCase() }} ·
+                  {{ exercise.level }}</span
+                >
+              </div>
+              <button
+                class="icon-button danger-text"
+                [disabled]="busy()"
+                (click)="unassign(exercise.id)"
+                [attr.aria-label]="'Retirer l’exercice ' + exercise.title"
+              >
+                <app-icon name="trash" />
+              </button>
+            </div>
+          } @empty {
+            <div class="compact-empty">
+              <app-icon name="book" />
+              <p>
+                Aucun exercice proposé. Ajoutez un exercice du catalogue ou
+                créez votre propre consigne.
+              </p>
+            </div>
+          }
+        </div>
+        <form class="inline-form assignment-form" (ngSubmit)="assign()">
+          <label for="assign-exercise"
+            >Exercice du catalogue<select
+              id="assign-exercise"
+              name="assignment"
+              [(ngModel)]="assignmentId"
+              required
+            >
+              <option [ngValue]="0">Choisir un exercice</option>
+              @for (exercise of catalog(); track exercise.id) {
+                <option [ngValue]="exercise.id">
+                  {{ exercise.title }} · {{ exercise.language.toUpperCase() }}
+                </option>
+              }
+            </select></label
+          ><button
+            class="btn btn-secondary"
+            [disabled]="busy() || !assignmentId"
+          >
+            <app-icon name="plus" />Affecter cet exercice
+          </button>
+        </form>
+        <details class="create-exercise">
+          <summary>
+            <app-icon name="plus" />Créer un exercice pour cette classe<app-icon
+              name="chevron"
+            />
+          </summary>
+          <form
+            class="exercise-form"
+            (ngSubmit)="createExercise()"
+            #exerciseForm="ngForm"
+          >
+            <label for="exercise-title"
+              >Titre<input
+                id="exercise-title"
+                name="title"
+                [(ngModel)]="newExercise.title"
+                required
+                maxlength="150"
+                placeholder="Ex. Racontez un souvenir de voyage"
+            /></label>
+            <div class="form-row">
+              <label for="exercise-language"
+                >Langue<select
+                  id="exercise-language"
+                  name="exerciseLanguage"
+                  [(ngModel)]="newExercise.language"
+                >
+                  <option value="fr">Français</option>
+                  <option value="en">Anglais</option>
+                </select></label
+              ><label for="exercise-type"
+                >Type<select
+                  id="exercise-type"
+                  name="type"
+                  [(ngModel)]="newExercise.type"
+                >
+                  <option value="READING">Lecture</option>
+                  <option value="QUESTION">Question</option>
+                  <option value="PRESENTATION">Présentation libre</option>
+                </select></label
+              ><label for="exercise-level"
+                >Niveau<select
+                  id="exercise-level"
+                  name="level"
+                  [(ngModel)]="newExercise.level"
+                >
+                  @for (
+                    level of ["A1", "A2", "B1", "B2", "C1", "C2"];
+                    track level
+                  ) {
+                    <option [value]="level">{{ level }}</option>
+                  }
+                </select></label
+              >
+            </div>
+            <label for="exercise-instruction"
+              >Consigne<textarea
+                id="exercise-instruction"
+                name="instruction"
+                [(ngModel)]="newExercise.instruction"
+                required
+                maxlength="2000"
+                placeholder="Expliquez à l’étudiant ce qu’il doit faire."
+              ></textarea>
+            </label>
+            @if (newExercise.type === "READING") {
+              <label for="exercise-reference"
+                >Texte de référence<textarea
+                  id="exercise-reference"
+                  name="reference"
+                  [(ngModel)]="newExercise.referenceText"
+                  required
+                  maxlength="10000"
+                  placeholder="Le texte que votre étudiant lira à voix haute."
+                ></textarea>
+              </label>
+            }
+            <button
+              class="btn btn-primary"
+              [disabled]="busy() || exerciseForm.invalid"
+            >
+              Créer et affecter<app-icon name="arrow" />
+            </button>
+          </form>
+        </details>
+      </section>
+    </section>
+  }
+  @if (studentDetail(); as student) {
+    <section class="panel student-detail" aria-label="Détail étudiant">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">UN ACCOMPAGNEMENT PERSONNEL</p>
+          <h2>Progression de {{ student.name }}</h2>
+        </div>
+        <button
+          class="icon-button"
+          aria-label="Fermer le détail étudiant"
+          (click)="studentDetail.set(null); teacherReport.set(null)"
+        >
+          <app-icon name="close" />
+        </button>
+      </div>
+      <app-progress-chart [data]="student.progress" />
+      <h3>Rapports de cet étudiant</h3>
+      <div class="detail-reports">
+        @for (point of student.progress.points; track point.sessionId) {
+          <div class="detail-report-row">
+            <div>
+              <strong>{{ point.title }}</strong
+              ><span
+                >{{ point.date | date: "dd MMM yyyy, HH:mm" }} ·
+                {{ point.language.toUpperCase() }}</span
+              >
+            </div>
+            <button
+              class="btn btn-ghost"
+              (click)="report(student.id, point.sessionId)"
+            >
+              Ouvrir le rapport<app-icon name="arrow" />
+            </button>
+          </div>
+        } @empty {
+          <p class="muted">Aucun rapport pour les filtres sélectionnés.</p>
+        }
+      </div>
+    </section>
+  }
+  @if (teacherReport(); as report) {
+    <section class="shared-report" aria-label="Rapport partagé">
+      <div class="section-heading">
+        <h2>Rapport partagé</h2>
+        <button
+          class="icon-button"
+          aria-label="Fermer le rapport partagé"
+          (click)="teacherReport.set(null)"
+        >
+          <app-icon name="close" />
+        </button>
+      </div>
+      <app-report-view [data]="report" />
+    </section>
+  }
+  @if (view() === "progress" || user().role === "TEACHER") {
+    <p class="legal-note">
+      Les statistiques portent sur les 1 000 dernières sessions du périmètre
+      sélectionné. Les moyennes utilisent les rapports terminés et les filtres
+      affichés.
+    </p>
+  }
+</section>
+@if (confirmation(); as request) {
+  <app-confirm-dialog
+    [title]="request.title"
+    [message]="request.message"
+    [label]="request.label"
+    (accepted)="acceptConfirmation()"
+    (dismissed)="confirmation.set(null)"
+  />
+}

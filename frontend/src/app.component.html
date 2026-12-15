@@ -1,0 +1,1215 @@
+<a
+  class="skip-link"
+  href="#workspace"
+  (click)="$event.preventDefault(); focusWorkspace()"
+  >Aller au contenu</a
+>
+@if (accountLoading()) {
+  <div class="startup" role="status">
+    <span class="brand-mark"><app-icon name="mic" /></span
+    ><span class="spinner"></span>
+    <p>Préparation de votre espace…</p>
+  </div>
+} @else if (!profile()) {
+  <div class="auth-layout">
+    <aside class="auth-story">
+      <a class="brand" href="#"
+        ><span class="brand-mark"><app-icon name="mic" /></span
+        ><span
+          >speaking<span class="brand-light">coach</span
+          ><small>UN PEU DE PRATIQUE. PLUS DE CONFIANCE.</small></span
+        ></a
+      >
+      <div class="auth-story-content">
+        <span class="eyebrow light">VOTRE VOIX A DE L’AVENIR</span>
+        <h1>Prenez la parole.<br /><span>À votre façon.</span></h1>
+        <p>
+          Quelques minutes de pratique pour trouver vos mots, gagner en aisance
+          et faire entendre vos idées.
+        </p>
+        <div class="voice-illustration" aria-hidden="true">
+          <span class="voice-orbit orbit-one"></span
+          ><span class="voice-orbit orbit-two"></span
+          ><span class="illustration-mic"><app-icon name="mic" /></span>
+          <div class="decorative-wave">
+            @for (
+              bar of [
+                18, 30, 48, 24, 62, 42, 76, 55, 32, 66, 40, 24, 52, 34, 18,
+              ];
+              track $index
+            ) {
+              <i [style.height.px]="bar"></i>
+            }
+          </div>
+          <span class="floating-label label-fr">Bonjour, le monde.</span
+          ><span class="floating-label label-en">Make yourself heard.</span>
+        </div>
+        <div class="auth-benefits">
+          <span><app-icon name="globe" />Français & anglais</span
+          ><span><app-icon name="clock" />3 minutes à votre rythme</span>
+        </div>
+      </div>
+      <p class="auth-footer">
+        Un espace pour progresser, une prise de parole à la fois.
+      </p>
+    </aside>
+    <main class="auth-main" id="workspace" tabindex="-1">
+      <div class="auth-form-wrap">
+        @if (!authRole()) {
+          <span class="eyebrow">BIENVENUE CHEZ SPEAKING COACH</span>
+          <h2 id="auth-heading" tabindex="-1">Choisissez votre espace.</h2>
+          <p class="auth-description">
+            Un espace pour pratiquer, un autre pour accompagner. Quel est votre
+            profil ?
+          </p>
+          <div
+            class="auth-role-options"
+            role="group"
+            aria-label="Choix du profil"
+          >
+            <button
+              type="button"
+              class="role-choice"
+              aria-label="Se connecter comme étudiant"
+              (click)="chooseAuthRole('STUDENT')"
+            >
+              <span class="icon-tile lavender"><app-icon name="book" /></span>
+              <span class="role-choice-copy"
+                ><strong>Je suis étudiant</strong
+                ><small>Entraînez-vous à l’oral et suivez vos progrès.</small
+                ><span class="role-choice-action"
+                  >Se connecter comme étudiant<app-icon name="arrow" /></span
+              ></span>
+            </button>
+            <button
+              type="button"
+              class="role-choice"
+              aria-label="Se connecter comme enseignant"
+              (click)="chooseAuthRole('TEACHER')"
+            >
+              <span class="icon-tile mint"
+                ><app-icon name="presentation"
+              /></span>
+              <span class="role-choice-copy"
+                ><strong>Je suis enseignant</strong
+                ><small
+                  >Retrouvez vos classes, leurs exercices et leurs
+                  résultats.</small
+                ><span class="role-choice-action"
+                  >Se connecter comme enseignant<app-icon name="arrow" /></span
+              ></span>
+            </button>
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="text-button auth-back"
+            [disabled]="authBusy()"
+            (click)="chooseAuthRole(null)"
+          >
+            <app-icon name="back" />Choisir un autre profil
+          </button>
+          <span class="eyebrow">{{
+            authRole() === "TEACHER" ? "ESPACE ENSEIGNANT" : "ESPACE ÉTUDIANT"
+          }}</span>
+          <h2 id="auth-heading" tabindex="-1">
+            {{
+              registerMode()
+                ? "Faites le premier pas."
+                : authRole() === "TEACHER"
+                  ? "Connexion enseignant."
+                  : "Connexion étudiant."
+            }}
+          </h2>
+          <p class="auth-description">
+            {{
+              registerMode()
+                ? "Créez votre compte étudiant et commencez à pratiquer."
+                : authRole() === "TEACHER"
+                  ? "Connectez-vous pour accompagner vos classes."
+                  : "Connectez-vous pour reprendre votre entraînement."
+            }}
+          </p>
+          <form
+            class="auth-form"
+            (ngSubmit)="authenticate()"
+            #authForm="ngForm"
+          >
+            @if (registerMode()) {
+              <label for="auth-name">Nom</label
+              ><input
+                id="auth-name"
+                name="name"
+                [(ngModel)]="name"
+                required
+                maxlength="100"
+                autocomplete="name"
+                placeholder="Votre prénom et votre nom"
+                [disabled]="authBusy()"
+              />
+            }
+            <label for="auth-email">Adresse e-mail</label
+            ><input
+              id="auth-email"
+              name="email"
+              [(ngModel)]="email"
+              type="email"
+              email
+              required
+              maxlength="254"
+              autocomplete="username"
+              placeholder="vous@exemple.com"
+              [disabled]="authBusy()"
+            />
+            <label for="auth-password">Mot de passe</label>
+            <div class="password-field">
+              <input
+                id="auth-password"
+                name="password"
+                [(ngModel)]="password"
+                [type]="showPassword() ? 'text' : 'password'"
+                required
+                [minlength]="registerMode() ? 12 : 1"
+                maxlength="72"
+                [autocomplete]="
+                  registerMode() ? 'new-password' : 'current-password'
+                "
+                placeholder="Votre mot de passe"
+                [disabled]="authBusy()"
+                [attr.aria-describedby]="
+                  registerMode() ? 'password-hint' : null
+                "
+              /><button
+                type="button"
+                class="icon-button"
+                [attr.aria-label]="
+                  showPassword()
+                    ? 'Masquer le mot de passe'
+                    : 'Afficher le mot de passe'
+                "
+                [attr.aria-pressed]="showPassword()"
+                (click)="showPassword.set(!showPassword())"
+              >
+                <app-icon name="eye" />
+              </button>
+            </div>
+            @if (registerMode()) {
+              <small class="field-hint" id="password-hint"
+                >Au moins 12 caractères.</small
+              >
+            }
+            @if (authMessage()) {
+              <div class="notice notice-info" role="status">
+                <app-icon name="info" /><span>{{ authMessage() }}</span>
+              </div>
+            }
+            <button
+              type="submit"
+              class="btn btn-primary btn-full"
+              [disabled]="authBusy() || authForm.invalid"
+            >
+              @if (authBusy()) {
+                <span class="spinner"></span>
+              }
+              {{
+                authBusy()
+                  ? "Veuillez patienter…"
+                  : registerMode()
+                    ? "Créer mon compte"
+                    : "Se connecter"
+              }}<app-icon name="arrow" />
+            </button>
+          </form>
+          @if (authRole() === "STUDENT") {
+            <div class="auth-switch">
+              <span>{{
+                registerMode()
+                  ? "Vous avez déjà un compte ?"
+                  : "Votre première visite ?"
+              }}</span
+              ><button
+                type="button"
+                class="text-button"
+                [disabled]="authBusy()"
+                (click)="registerMode.set(!registerMode()); authMessage.set('')"
+              >
+                {{
+                  registerMode()
+                    ? "J’ai déjà un compte"
+                    : "Créer un compte étudiant"
+                }}
+              </button>
+            </div>
+          }
+          @if (authRole() === "TEACHER") {
+            <p class="auth-teacher">
+              <app-icon name="shield" />Connectez-vous avec votre compte
+              enseignant activé.
+            </p>
+          }
+        }
+      </div>
+      <p class="auth-privacy">
+        <app-icon name="shield" />Votre microphone reste désactivé tant que vous
+        ne lancez pas un enregistrement.
+      </p>
+    </main>
+  </div>
+} @else if (profile(); as user) {
+  <div class="app-shell" [class.menu-open]="mobileMenu()">
+    @if (mobileMenu()) {
+      <button
+        class="sidebar-scrim"
+        aria-label="Fermer la navigation"
+        (click)="toggleMenu(false)"
+      ></button>
+    }
+    <aside
+      class="sidebar"
+      aria-label="Navigation principale"
+      [attr.role]="mobileMenu() ? 'dialog' : null"
+      [attr.aria-modal]="mobileMenu() ? 'true' : null"
+    >
+      <button
+        class="icon-button sidebar-close"
+        aria-label="Fermer la navigation"
+        (click)="toggleMenu(false)"
+      >
+        <app-icon name="close" /></button
+      ><a
+        class="brand"
+        href="#"
+        (click)="
+          $event.preventDefault();
+          navigate(user.role === 'TEACHER' ? 'school' : 'practice')
+        "
+        ><span class="brand-mark"><app-icon name="mic" /></span
+        ><span
+          >speaking<span class="brand-light">coach</span
+          ><small>FAITES ENTENDRE VOTRE VOIX</small></span
+        ></a
+      >
+      <div class="workspace-badge">
+        <span class="avatar avatar-small">{{ initials(user.name) }}</span>
+        <div>
+          <strong>{{
+            user.role === "TEACHER" ? "Espace enseignant" : "Espace étudiant"
+          }}</strong
+          ><span>Votre atelier de pratique</span>
+        </div>
+      </div>
+      <span class="nav-label">MON ESPACE</span>
+      <nav class="main-nav">
+        @for (
+          item of user.role === "TEACHER"
+            ? teacherNavigation
+            : studentNavigation;
+          track item.id
+        ) {
+          <button
+            type="button"
+            [class.active]="
+              activeView() === item.id ||
+              (item.id === 'history' && activeView() === 'report')
+            "
+            [attr.aria-current]="activeView() === item.id ? 'page' : null"
+            [attr.aria-label]="item.label"
+            [disabled]="isBusy()"
+            (click)="navigate(item.id)"
+          >
+            <app-icon [name]="item.icon" /><span>{{ item.label }}</span>
+            @if (item.id === "history" && history().length) {
+              <small>{{ history().length }}</small>
+            }
+          </button>
+        }
+      </nav>
+      <div class="sidebar-tip">
+        <span class="tip-icon"><app-icon name="spark" /></span>
+        <h3>La régularité fait la différence.</h3>
+        <p>Un petit exercice aujourd’hui, un peu plus d’aisance demain.</p>
+        <button
+          class="text-button"
+          [disabled]="isBusy()"
+          (click)="navigate('guide')"
+        >
+          Bien démarrer <app-icon name="arrow" />
+        </button>
+      </div>
+      <div class="sidebar-bottom">
+        <button
+          class="logout-button"
+          [disabled]="authBusy() || isBusy()"
+          (click)="logout()"
+        >
+          <app-icon name="logout" />Se déconnecter</button
+        ><span>Language Speaking Coach · Projet d’étude</span>
+      </div>
+    </aside>
+    <div class="app-content" [attr.inert]="mobileMenu() ? '' : null">
+      <header class="topbar">
+        <div class="topbar-context">
+          <button
+            class="icon-button mobile-menu-button"
+            aria-label="Ouvrir la navigation"
+            [attr.aria-expanded]="mobileMenu()"
+            (click)="toggleMenu()"
+          >
+            <app-icon name="menu" /></button
+          ><span>{{
+            user.role === "TEACHER" ? "Espace enseignant" : "Mon espace"
+          }}</span
+          ><app-icon name="chevron" /><strong>{{
+            user.role === "TEACHER" && activeView() === "school"
+              ? "Tableau de bord"
+              : viewLabels[activeView()]
+          }}</strong>
+        </div>
+        <div class="topbar-profile">
+          @if (user.role === "STUDENT") {
+            <span
+              class="mode-pill"
+              [class.mode-demo]="aiMode() === 'demo'"
+              [class.mode-local]="aiMode() === 'disabled'"
+              ><span class="status-dot"></span
+              >{{
+                aiMode() === "demo"
+                  ? "Mode découverte"
+                  : aiMode() === "n8n"
+                    ? "Analyse IA"
+                    : "Enregistrement local"
+              }}</span
+            >
+          }
+          <span class="avatar">{{ initials(user.name) }}</span
+          ><span class="profile-name" data-testid="account-name">{{
+            user.name
+          }}</span>
+          <button
+            type="button"
+            class="btn btn-secondary topbar-logout"
+            [disabled]="authBusy() || isBusy()"
+            (click)="logout()"
+          >
+            <app-icon name="logout" />Se déconnecter
+          </button>
+        </div>
+      </header>
+      <main class="workspace" id="workspace" tabindex="-1">
+        @if (authMessage()) {
+          <div class="notice notice-warning" role="alert">
+            <app-icon name="info" /><span>{{ authMessage() }}</span>
+          </div>
+        }
+        @if (navigationMessage()) {
+          <div class="notice notice-info" role="status">
+            <app-icon name="info" /><span>{{ navigationMessage() }}</span>
+          </div>
+        }
+        @if (activeView() === "practice") {
+          <section class="page-heading">
+            <div>
+              <p class="eyebrow">UN NOUVEAU PAS, À VOTRE RYTHME</p>
+              <h1>
+                Bonjour {{ user.name }}<span class="greeting-dot">.</span>
+              </h1>
+              <p>Un peu de pratique aujourd’hui. Plus de confiance demain.</p>
+            </div>
+            <span class="heading-note"
+              ><app-icon name="shield" />Votre espace, vos progrès.</span
+            >
+          </section>
+          @if (!selected()) {
+            <section class="practice-hero">
+              <div>
+                <span class="hero-label"
+                  ><span></span>VOTRE PROCHAINE PRISE DE PAROLE</span
+                >
+                <h2>Les mots viennent<br />avec la pratique.</h2>
+                <p>
+                  Lisez, répondez, racontez. Choisissez un exercice et laissez
+                  votre voix prendre sa place.
+                </p>
+                <div class="hero-meta">
+                  <span><app-icon name="clock" />Jusqu’à 3 minutes</span
+                  ><span><app-icon name="globe" />Français ou anglais</span>
+                </div>
+              </div>
+              <div class="hero-visual" aria-hidden="true">
+                <span class="hero-orbit"></span
+                ><span class="hero-microphone"><app-icon name="mic" /></span>
+                <div class="hero-wave">
+                  @for (
+                    bar of [
+                      12, 22, 38, 28, 50, 65, 38, 78, 56, 40, 62, 32, 20, 42,
+                      16,
+                    ];
+                    track $index
+                  ) {
+                    <i [style.height.px]="bar"></i>
+                  }
+                </div>
+                <span class="hero-sticker"
+                  ><app-icon name="headphones" />À vous de parler</span
+                >
+              </div>
+            </section>
+            <div class="section-heading catalog-heading">
+              <div>
+                <p class="eyebrow">CHAQUE EXERCICE EST UNE OCCASION</p>
+                <h2>Qu’allez-vous pratiquer ?</h2>
+              </div>
+              <div
+                class="segmented"
+                role="group"
+                aria-label="Langue des exercices"
+              >
+                <button
+                  [class.active]="language() === 'fr'"
+                  [attr.aria-pressed]="language() === 'fr'"
+                  (click)="language.set('fr')"
+                >
+                  <span class="language-token" aria-hidden="true">FR</span
+                  >Français</button
+                ><button
+                  [class.active]="language() === 'en'"
+                  [attr.aria-pressed]="language() === 'en'"
+                  (click)="language.set('en')"
+                >
+                  <span class="language-token" aria-hidden="true">EN</span
+                  >English
+                </button>
+              </div>
+            </div>
+            <div class="catalog-tools">
+              <div class="filter-chips" aria-label="Type d’exercice">
+                @for (
+                  type of ["all", "READING", "QUESTION", "PRESENTATION"];
+                  track type
+                ) {
+                  <button
+                    [class.active]="exerciseType() === type"
+                    [attr.aria-pressed]="exerciseType() === type"
+                    (click)="exerciseType.set(type)"
+                  >
+                    {{ type === "all" ? "Tous les exercices" : labels[type] }}
+                  </button>
+                }
+              </div>
+              <span class="result-count"
+                >{{ filteredExercises().length }} exercices disponibles</span
+              >
+            </div>
+            @if (error()) {
+              <div class="notice notice-warning" role="alert">
+                <app-icon name="info" /><span>{{ error() }}</span
+                ><button class="text-button" (click)="retryExercises()">
+                  Réessayer
+                </button>
+              </div>
+            }
+            @if (exercisesLoading()) {
+              <div
+                class="exercise-grid"
+                aria-label="Chargement des exercices"
+                aria-busy="true"
+              >
+                @for (i of [1, 2, 3]; track i) {
+                  <div class="exercise-skeleton skeleton"></div>
+                }
+              </div>
+            } @else if (!error()) {
+              <section class="exercise-grid grid" aria-label="Exercices">
+                @for (exercise of filteredExercises(); track exercise.id) {
+                  <button
+                    class="exercise-card card"
+                    [class.exercise-selected]="selected()?.id === exercise.id"
+                    (click)="select(exercise)"
+                  >
+                    <div class="exercise-card-top">
+                      <span
+                        class="icon-tile"
+                        [class.lavender]="exercise.type === 'READING'"
+                        [class.peach]="exercise.type === 'QUESTION'"
+                        [class.mint]="exercise.type === 'PRESENTATION'"
+                        ><app-icon [name]="typeIcon(exercise.type)" /></span
+                      ><span class="level-tag">{{ exercise.level }}</span>
+                    </div>
+                    <span class="exercise-type">{{
+                      labels[exercise.type]
+                    }}</span>
+                    <h3>{{ exercise.title }}</h3>
+                    <p>{{ exercise.instruction }}</p>
+                    <div class="exercise-card-footer">
+                      <span><app-icon name="clock" />1 à 3 min</span
+                      ><span class="card-arrow" aria-hidden="true"
+                        ><app-icon name="arrow"
+                      /></span>
+                    </div>
+                    <span class="sr-only">Choisir cet exercice</span>
+                  </button>
+                } @empty {
+                  <div class="empty-state">
+                    <span class="empty-icon"><app-icon name="book" /></span>
+                    <h3>Aucun exercice pour ce filtre</h3>
+                    <p>Essayez un autre type d’exercice ou une autre langue.</p>
+                    <button
+                      class="btn btn-secondary"
+                      (click)="exerciseType.set('all')"
+                    >
+                      Voir tous les exercices
+                    </button>
+                  </div>
+                }
+              </section>
+            }
+            <div class="practice-bottom">
+              <app-icon name="lock" />
+              <p>
+                Un entraînement personnel reste privé. Pour partager des
+                résultats avec votre enseignant, choisissez un exercice depuis
+                <button class="text-button" (click)="navigate('school')">
+                  Mes classes</button
+                >.
+              </p>
+            </div>
+          }
+          @if (selected(); as exercise) {
+            <section class="practice studio" id="practice">
+              <div class="studio-toolbar">
+                <button
+                  class="text-button"
+                  [disabled]="isBusy()"
+                  (click)="resetExercise()"
+                >
+                  <app-icon name="back" />Changer d’exercice</button
+                ><span class="status-tag"
+                  ><app-icon [name]="selectedClass() ? 'people' : 'lock'" />{{
+                    selectedClass()
+                      ? "Exercice de classe"
+                      : "Entraînement personnel"
+                  }}</span
+                >
+              </div>
+              @if (selectedClass(); as classroom) {
+                <div class="notice notice-info class-sharing">
+                  <app-icon name="people" />
+                  <div>
+                    <strong>Exercice de la classe {{ classroom.name }}</strong>
+                    <p>
+                      Cette session et son rapport seront partagés avec votre
+                      enseignant lors de la sauvegarde.
+                    </p>
+                  </div>
+                </div>
+              }
+              <div class="studio-grid">
+                <article class="panel exercise-sheet">
+                  <div class="sheet-meta">
+                    <span class="icon-tile lavender"
+                      ><app-icon [name]="typeIcon(exercise.type)" /></span
+                    ><span
+                      >{{ labels[exercise.type] }} ·
+                      {{
+                        exercise.language === "fr" ? "Français" : "English"
+                      }}</span
+                    ><span class="level-tag">{{ exercise.level }}</span>
+                  </div>
+                  <h2>{{ exercise.title }}</h2>
+                  <p class="exercise-instruction">{{ exercise.instruction }}</p>
+                  <div class="reading-text">
+                    <span class="eyebrow">{{
+                      exercise.type === "READING"
+                        ? "À LIRE À VOIX HAUTE"
+                        : "À VOUS DE DÉVELOPPER"
+                    }}</span>
+                    <p>{{ exercise.referenceText || exercise.instruction }}</p>
+                  </div>
+                  <div class="practice-suggestion">
+                    <app-icon name="spark" />
+                    <p>
+                      {{
+                        exercise.type === "READING"
+                          ? "Prenez une respiration. Lisez naturellement et prenez le temps de bien articuler."
+                          : "Structurez vos idées : une introduction, quelques exemples et une conclusion."
+                      }}
+                    </p>
+                  </div>
+                </article>
+                <article
+                  class="panel recorder"
+                  [class.is-recording]="recording()"
+                >
+                  <div class="recorder-heading">
+                    <span class="eyebrow">VOTRE STUDIO</span
+                    ><span class="recording-state"
+                      ><span></span
+                      >{{
+                        recording()
+                          ? "Enregistrement"
+                          : audioUrl()
+                            ? "Prêt à réécouter"
+                            : "À votre rythme"
+                      }}</span
+                    >
+                  </div>
+                  <div class="record-orb">
+                    <app-icon [name]="audioUrl() ? 'headphones' : 'mic'" />
+                  </div>
+                  <div
+                    class="recording-wave"
+                    [class.wave-active]="recording()"
+                    aria-hidden="true"
+                  >
+                    @for (
+                      bar of [
+                        12, 20, 34, 18, 42, 26, 50, 32, 22, 40, 16, 30, 18,
+                      ];
+                      track $index
+                    ) {
+                      <i
+                        [style.--bar-height]="bar + 'px'"
+                        [style.animation-delay]="$index * -0.13 + 's'"
+                      ></i>
+                    }
+                  </div>
+                  <p class="record-timer">
+                    <strong>{{ clock(seconds()) }}</strong
+                    ><span>/ 03:00</span>
+                  </p>
+                  <p class="recorder-hint">
+                    {{
+                      starting()
+                        ? "Autorisez le microphone dans votre navigateur."
+                        : finalizing()
+                          ? "Votre enregistrement se prépare…"
+                          : recording()
+                            ? "Prenez votre temps, nous vous écoutons."
+                            : audioUrl()
+                              ? "Réécoutez votre prise avant de continuer."
+                              : "Votre microphone attend votre feu vert."
+                    }}
+                  </p>
+                  <label class="consent-row"
+                    ><input
+                      type="checkbox"
+                      [checked]="consent()"
+                      [disabled]="isBusy()"
+                      (change)="consent.set($any($event.target).checked)"
+                    /><span
+                      >J’accepte d’enregistrer ma voix localement et de
+                      sauvegarder les informations de cette session.</span
+                    ></label
+                  >
+                  <div class="recorder-actions">
+                    @if (recording()) {
+                      <button class="btn btn-danger btn-full" (click)="stop()">
+                        <app-icon name="stop" />Arrêter
+                      </button>
+                    } @else {
+                      <button
+                        class="btn btn-primary btn-full"
+                        [disabled]="!consent() || isBusy()"
+                        (click)="record()"
+                      >
+                        @if (starting() || finalizing()) {
+                          <span class="spinner"></span>
+                        } @else {
+                          <app-icon name="mic" />
+                        }
+                        {{ audioUrl() ? "Réenregistrer" : "Enregistrer" }}
+                      </button>
+                    }
+                  </div>
+                  @if (audioUrl()) {
+                    <div class="playback">
+                      <audio
+                        controls
+                        [src]="audioUrl()"
+                        aria-label="Réécouter votre enregistrement"
+                      ></audio>
+                    </div>
+                    <button
+                      class="text-button subtle"
+                      [disabled]="saving()"
+                      (click)="clear()"
+                    >
+                      <app-icon name="trash" />Supprimer l’enregistrement local
+                    </button>
+                  }
+                  <p class="recorder-privacy">
+                    <app-icon name="shield" />L’audio reste local jusqu’à votre
+                    accord d’analyse.
+                  </p>
+                </article>
+              </div>
+              @if (error()) {
+                <div class="notice notice-warning" role="alert">
+                  <app-icon name="info" /><span>{{ error() }}</span>
+                </div>
+              }
+              @if (aiMode() === "demo") {
+                <div class="notice notice-warning demo-notice" role="note">
+                  <app-icon name="info" />
+                  <div>
+                    <strong>MODE DÉMONSTRATION</strong>
+                    <p>
+                      Les rapports présentent un exemple fixe. Votre voix n’est
+                      pas transcrite et aucun audio n’est envoyé à un
+                      fournisseur.
+                    </p>
+                  </div>
+                </div>
+              } @else if (aiMode() === "disabled") {
+                <div class="notice notice-info">
+                  <app-icon name="info" /><span
+                    >L’analyse n’est pas disponible pour le moment. Vous pouvez
+                    vous enregistrer, vous réécouter et sauvegarder votre
+                    session.</span
+                  >
+                </div>
+              }
+              @if (audioUrl()) {
+                <div class="panel studio-next">
+                  <div>
+                    <h3>
+                      {{
+                        savedId()
+                          ? "Votre session est sauvegardée."
+                          : "Gardez une trace de cet entraînement."
+                      }}
+                    </h3>
+                    <p>
+                      Retrouvez la date, la durée et l’exercice dans vos
+                      sessions.
+                    </p>
+                  </div>
+                  <button
+                    class="btn btn-secondary"
+                    [disabled]="saving() || !consent() || savedId() !== null"
+                    (click)="saveSession()"
+                  >
+                    <app-icon [name]="savedId() ? 'check' : 'plus'" />{{
+                      savedId()
+                        ? "Session sauvegardée"
+                        : "Sauvegarder la session"
+                    }}
+                  </button>
+                </div>
+                @if (aiMode() !== "disabled") {
+                  <div class="panel analysis-action">
+                    @if (aiMode() === "n8n") {
+                      <label class="consent-row"
+                        ><input
+                          type="checkbox"
+                          [checked]="externalConsent()"
+                          [disabled]="analyzing()"
+                          (change)="
+                            externalConsent.set($any($event.target).checked)
+                          "
+                        /><span
+                          >J’accepte l’envoi de cet audio au service de
+                          transcription et d’IA, et la sauvegarde du rapport
+                          dans mon compte.</span
+                        ></label
+                      >
+                      <label class="consent-row history-consent">
+                        <input
+                          type="checkbox"
+                          aria-label="Personnaliser avec ma progression"
+                          [checked]="historyConsent()"
+                          [disabled]="analyzing()"
+                          (change)="
+                            historyConsent.set($any($event.target).checked)
+                          "
+                        />
+                        <span
+                          ><strong
+                            >Personnaliser les conseils avec ma progression
+                            (facultatif).</strong
+                          >
+                          <small
+                            >J’autorise l’envoi d’un résumé chiffré de cinq
+                            rapports réels comparables au maximum. Les anciens
+                            textes et les données d’identité ne figurent pas
+                            dans ce résumé. Pour un exercice de classe, seuls les
+                            résultats de cette classe sont utilisés.</small
+                          >
+                        </span>
+                      </label>
+                      @if (aiWorkflow() === "oral-coach") {
+                        <p class="legal-note">L’audio, votre nom, votre identifiant étudiant et l’identifiant de classe éventuel sont transmis au workflow n8n Cloud pour cette analyse.</p>
+                      }
+
+                    }
+                    <div class="section-heading">
+                      <div>
+                        <h3>
+                          {{
+                            aiMode() === "demo"
+                              ? "Découvrez un exemple de retour."
+                              : "Faites le point sur votre prise de parole."
+                          }}
+                        </h3>
+                        <p>
+                          Transcription, fluidité et pistes concrètes pour la
+                          suite.
+                        </p>
+                      </div>
+                      <button
+                        class="btn btn-primary"
+                        [disabled]="
+                          saving() ||
+                          !consent() ||
+                          (aiMode() === 'n8n' && !externalConsent())
+                        "
+                        (click)="analyze()"
+                      >
+                        <app-icon name="spark" />{{
+                          aiMode() === "demo"
+                            ? "Afficher un rapport de démonstration"
+                            : "Transcrire et analyser"
+                        }}
+                      </button>
+                    </div>
+                    @if (analyzing()) {
+                      <p
+                        class="processing-message"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <span class="spinner"></span>Analyse en cours… Cela peut
+                        prendre près de deux minutes.
+                      </p>
+                    }
+                  </div>
+                }
+              }
+              @if (sessionMessage()) {
+                <div class="notice notice-success" role="status">
+                  <app-icon name="check" /><span>{{ sessionMessage() }}</span
+                  ><button
+                    class="text-button"
+                    [disabled]="isBusy()"
+                    (click)="navigate('history')"
+                  >
+                    Mes sessions <app-icon name="arrow" />
+                  </button>
+                </div>
+              }
+              @if (reportMessage()) {
+                <div class="notice notice-warning" role="alert">
+                  <app-icon name="info" /><span>{{ reportMessage() }}</span>
+                </div>
+              }
+            </section>
+          }
+        }
+        @if (activeView() === "history") {
+          <section class="page-heading">
+            <div>
+              <p class="eyebrow">CHAQUE ESSAI COMPTE</p>
+              <h1>Mes sessions</h1>
+              <p>Votre pratique, vos retours et le chemin parcouru.</p>
+            </div>
+            <button class="btn btn-primary" (click)="navigate('practice')">
+              <app-icon name="plus" />Nouvel entraînement
+            </button>
+          </section>
+          <div class="summary-grid">
+            <article class="summary-card">
+              <span class="icon-tile lavender"
+                ><app-icon name="history"
+              /></span>
+              <div>
+                <strong>{{ historyLoading() ? "—" : history().length }}</strong
+                ><span>Sessions récentes</span>
+              </div>
+            </article>
+            <article class="summary-card">
+              <span class="icon-tile mint"><app-icon name="check" /></span>
+              <div>
+                <strong>{{ historyLoading() ? "—" : analyzedCount() }}</strong
+                ><span>Rapports disponibles</span>
+              </div>
+            </article>
+            <article class="summary-card">
+              <span class="icon-tile peach"><app-icon name="clock" /></span>
+              <div>
+                <strong
+                  >{{ historyLoading() ? "—" : practicedMinutes()
+                  }}<small>min</small></strong
+                ><span>Pratique dans ces sessions</span>
+              </div>
+            </article>
+          </div>
+          <section class="panel history">
+            <div class="section-heading">
+              <div>
+                <h2>Mes dernières sessions</h2>
+                <p>
+                  Les 100 dernières sessions sauvegardées dans votre compte.
+                </p>
+              </div>
+              <button
+                class="icon-button"
+                aria-label="Actualiser mes sessions"
+                [disabled]="historyLoading()"
+                (click)="loadHistory()"
+              >
+                <app-icon name="refresh" />
+              </button>
+            </div>
+            <div class="filters history-filters">
+              <label
+                >Langue<select
+                  aria-label="Langue des sessions"
+                  [ngModel]="historyLanguage()"
+                  (ngModelChange)="historyLanguage.set($event)"
+                >
+                  <option value="all">Toutes les langues</option>
+                  <option value="fr">Français</option>
+                  <option value="en">Anglais</option>
+                </select></label
+              ><label
+                >État<select
+                  aria-label="État des sessions"
+                  [ngModel]="historyStatus()"
+                  (ngModelChange)="historyStatus.set($event)"
+                >
+                  <option value="all">Tous les états</option>
+                  <option value="COMPLETED">Rapport prêt</option>
+                  <option value="NOT_STARTED">À analyser</option>
+                  <option value="PROCESSING">En cours</option>
+                  <option value="FAILED">Analyse échouée</option>
+                </select></label
+              >
+            </div>
+            @if (historyError()) {
+              <div class="notice notice-warning" role="alert">
+                <app-icon name="info" /><span>{{ historyError() }}</span
+                ><button class="text-button" (click)="loadHistory()">
+                  Réessayer
+                </button>
+              </div>
+            } @else if (historyLoading()) {
+              <div class="loading-state" role="status">
+                <span class="spinner"></span>Chargement de vos sessions…
+              </div>
+            } @else {
+              @for (session of filteredHistory(); track session.id) {
+                <article class="session-row">
+                  <span class="session-icon"><app-icon name="mic" /></span>
+                  <div class="session-info">
+                    <strong>{{ session.title }}</strong
+                    ><span
+                      >{{ session.createdAt | date: "dd MMM yyyy, HH:mm" }} ·
+                      {{ session.language.toUpperCase() }} ·
+                      {{ session.duration.toFixed(1) }} s</span
+                    >
+                  </div>
+                  <span
+                    class="status-tag"
+                    [class.success]="session.analysisStatus === 'COMPLETED'"
+                    [class.warning]="session.analysisStatus === 'FAILED'"
+                    >{{ statusLabel(session.analysisStatus) }}</span
+                  >
+                  @if (session.analysisStatus === "COMPLETED") {
+                    <button
+                      class="btn btn-ghost"
+                      (click)="openReport(session.id)"
+                    >
+                      Voir le rapport<app-icon name="arrow" />
+                    </button>
+                  } @else {
+                    <span class="session-help">{{
+                      session.analysisStatus === "NOT_STARTED"
+                        ? "Aucun rapport généré"
+                        : ""
+                    }}</span>
+                  }
+                </article>
+              } @empty {
+                <div class="empty-state">
+                  <span class="empty-icon"><app-icon name="history" /></span>
+                  <h3>
+                    {{
+                      history().length
+                        ? "Aucune session pour ces filtres"
+                        : "Votre première session vous attend."
+                    }}
+                  </h3>
+                  <p>
+                    {{
+                      history().length
+                        ? "Modifiez les filtres pour retrouver vos entraînements."
+                        : "Choisissez un exercice, prenez la parole et sauvegardez votre premier essai."
+                    }}
+                  </p>
+                  <button
+                    class="btn btn-primary"
+                    (click)="
+                      history().length
+                        ? resetHistoryFilters()
+                        : navigate('practice')
+                    "
+                  >
+                    {{
+                      history().length
+                        ? "Effacer les filtres"
+                        : "Choisir un exercice"
+                    }}<app-icon name="arrow" />
+                  </button>
+                </div>
+              }
+            }
+          </section>
+        }
+        @if (activeView() === "school" || activeView() === "progress") {
+          <app-school-panel
+            [user]="user"
+            [catalog]="exercises()"
+            [view]="activeView() === 'progress' ? 'progress' : 'classes'"
+            [revision]="schoolRevision()"
+            [locked]="isBusy()"
+            (choose)="selectClassExercise($event)"
+          />
+        }
+        @if (activeView() === "report") {
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">UN RETOUR POUR AVANCER</p>
+              <h1>Votre prise de parole, en détail.</h1>
+              <p>
+                Gardez les points utiles et choisissez votre prochain petit
+                défi.
+              </p>
+            </div>
+            <button class="btn btn-secondary" (click)="navigate('history')">
+              <app-icon name="back" />Mes sessions
+            </button>
+          </div>
+          @if (reportLoading()) {
+            <div class="panel loading-state" role="status">
+              <span class="spinner"></span>Préparation de votre rapport…
+            </div>
+          }
+          @if (reportMessage()) {
+            <div class="notice notice-warning" role="alert">
+              <app-icon name="info" /><span>{{ reportMessage() }}</span>
+            </div>
+          }
+          @if (report(); as result) {
+            <app-report-view [data]="result" />
+            <div class="report-bottom">
+              <p>
+                La prochaine prise de parole commence avec un peu de pratique.
+              </p>
+              <button class="btn btn-primary" (click)="navigate('practice')">
+                Continuer à pratiquer<app-icon name="arrow" />
+              </button>
+            </div>
+          }
+        }
+        @if (activeView() === "guide") {
+          <section class="page-heading">
+            <div>
+              <p class="eyebrow">SIMPLE, À CHAQUE ÉTAPE</p>
+              <h1>Faites de la place à votre voix.</h1>
+              <p>
+                {{
+                  user.role === "TEACHER"
+                    ? "Accompagnez la pratique de vos étudiants dans un espace organisé."
+                    : "Un petit rituel pour pratiquer sans pression."
+                }}
+              </p>
+            </div>
+          </section>
+          <div class="guide-grid">
+            @for (
+              step of user.role === "TEACHER"
+                ? [
+                    {
+                      title: "Créez votre classe",
+                      text: "Donnez-lui un nom et communiquez son code d’invitation à vos étudiants.",
+                      icon: "people",
+                    },
+                    {
+                      title: "Proposez un exercice",
+                      text: "Affectez un exercice du catalogue ou créez votre propre consigne.",
+                      icon: "book",
+                    },
+                    {
+                      title: "Accompagnez les progrès",
+                      text: "Consultez les sessions réalisées pour votre classe et les rapports partagés.",
+                      icon: "chart",
+                    },
+                  ]
+                : [
+                    {
+                      title: "Choisissez votre exercice",
+                      text: "Lecture, question ou présentation : commencez par ce qui vous inspire.",
+                      icon: "book",
+                    },
+                    {
+                      title: "Enregistrez votre voix",
+                      text: "Autorisez le microphone et parlez jusqu’à trois minutes. Réécoutez-vous, puis recommencez si vous le souhaitez.",
+                      icon: "mic",
+                    },
+                    {
+                      title: "Gardez ce qui vous aide",
+                      text: "Sauvegardez votre session et consultez les retours disponibles dans votre historique.",
+                      icon: "chart",
+                    },
+                  ];
+              track step.title
+            ) {
+              <article class="panel guide-card">
+                <span class="guide-number">0{{ $index + 1 }}</span
+                ><span class="icon-tile lavender"
+                  ><app-icon [name]="step.icon"
+                /></span>
+                <h2>{{ step.title }}</h2>
+                <p>{{ step.text }}</p>
+              </article>
+            }
+          </div>
+          <div class="notice notice-info">
+            <app-icon name="shield" />
+            <div>
+              <strong>Vous gardez la main sur vos données.</strong>
+              <p>
+                Les sessions personnelles restent privées. Une session réalisée
+                depuis une classe est partagée avec son enseignant. L’envoi
+                audio au service d’analyse exige un accord distinct.
+              </p>
+            </div>
+          </div>
+          <button
+            class="btn btn-primary"
+            (click)="navigate(user.role === 'TEACHER' ? 'school' : 'practice')"
+          >
+            {{
+              user.role === "TEACHER"
+                ? "Ouvrir mes classes"
+                : "Commencer à pratiquer"
+            }}<app-icon name="arrow" />
+          </button>
+        }
+        <footer class="workspace-footer">
+          <span>Un peu plus à l’aise, une session à la fois.</span
+          ><span>Les scores sont des estimations pédagogiques.</span>
+        </footer>
+      </main>
+    </div>
+  </div>
+}
+@if (confirmation(); as request) {
+  <app-confirm-dialog
+    [title]="request.title"
+    [message]="request.message"
+    [label]="request.label"
+    (accepted)="acceptConfirmation()"
+    (dismissed)="confirmation.set(null)"
+  />
+}

@@ -1,0 +1,1003 @@
+{
+  "name": "Coach d'expression orale",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "oral-coach",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b282f488-cdd3-46ee-9e6c-68994860f7ab",
+      "name": "Receive Recording",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "2d25eab2-05d3-4f5c-97d8-bbf8a8f76bf6"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "azure_region",
+              "value": "francecentral",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "069e6d0b-1d1b-4ffc-ba09-42632534ca01",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $('Receive Recording').first();\nconst body = item.json.body || {};\nconst bin = item.binary || {};\nconst keys = Object.keys(bin);\nif (keys.length === 0) {\n  throw new Error(\"Aucun fichier audio reçu. Envoyez l'enregistrement en multipart/form-data.\");\n}\nif (!body.student_id) {\n  throw new Error('Le champ student_id est obligatoire.');\n}\nconst audio = bin[keys[0]];\nconst lang = String(body.language || 'fr').toLowerCase().startsWith('en') ? 'en' : 'fr';\nconst allowed = ['lecture', 'question', 'presentation'];\nconst type = allowed.includes(body.exercise_type) ? body.exercise_type : 'presentation';\nconst mime = String(audio.mimeType || '').toLowerCase();\nconst contentType = mime.includes('ogg') ? 'audio/ogg; codecs=opus' : 'audio/wav; codecs=audio/pcm; samplerate=16000';\nreturn [{\n  json: {\n    attempt_ref: String($execution.id) + '-' + Date.now(),\n    student_id: String(body.student_id),\n    student_name: String(body.student_name || body.student_id),\n    class_id: String(body.class_id || ''),\n    language: lang,\n    locale: lang === 'en' ? 'en-US' : 'fr-FR',\n    exercise_type: type,\n    exercise_prompt: String(body.exercise_prompt || ''),\n    reference_text: String(body.reference_text || ''),\n    audio_content_type: contentType,\n  },\n  binary: { audio: audio },\n}];"
+      },
+      "id": "df654dcd-b91f-461a-8692-d067dafb0dae",
+      "name": "Prepare Audio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        400
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, error: (typeof $json.error === 'object' && $json.error !== null) ? ($json.error.message || JSON.stringify($json.error)) : String($json.error || 'Erreur inconnue') } }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "a69f344c-ddc9-4ba8-a87c-f207e358c8e3",
+      "name": "Return Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1392,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const bin = $input.first().binary.audio;\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'audio');\nconst byMime = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm', 'video/webm': 'webm', 'audio/ogg': 'ogg', 'audio/opus': 'opus', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/flac': 'flac', 'audio/x-flac': 'flac', 'audio/amr': 'amr', 'audio/3gpp': '3gp', 'video/mp4': 'mp4' };\nconst mime = String(bin.mimeType || '').toLowerCase().split(';')[0].trim();\nconst fromName = String(bin.fileName || '').includes('.') ? String(bin.fileName).split('.').pop().toLowerCase() : '';\nconst h = buf.subarray(0, 16);\nconst ascii = (a, b) => h.subarray(a, b).toString('latin1');\nlet sniff = '';\nif (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') sniff = 'wav';\nelse if (ascii(0, 4) === 'OggS') sniff = 'ogg';\nelse if (ascii(0, 4) === 'fLaC') sniff = 'flac';\nelse if (ascii(4, 8) === 'ftyp') sniff = 'm4a';\nelse if (h[0] === 0x1a && h[1] === 0x45 && h[2] === 0xdf && h[3] === 0xa3) sniff = 'webm';\nelse if (ascii(0, 5) === '#!AMR') sniff = 'amr';\nelse if (ascii(0, 3) === 'ID3' || (h[0] === 0xff && (h[1] & 0xe0) === 0xe0 && (h[1] & 0x06) !== 0)) sniff = (h[1] & 0xf6) === 0xf0 ? 'aac' : 'mp3';\nconst declared = [bin.fileExtension, fromName].map((e) => String(e || '').toLowerCase()).find((e) => e && e !== 'bin');\nconst ext = sniff || declared || byMime[mime];\nif (!ext) throw new Error(\"Format audio non reconnu. Envoyez un fichier audio (mp3, m4a, wav, ogg, webm, flac, aac...).\");\nreturn [{\n  json: {\n    cc_body: {\n      tasks: {\n        'import-audio': { operation: 'import/base64', file: buf.toString('base64'), filename: 'recording.' + ext },\n        'convert-audio': { operation: 'convert', input: 'import-audio', output_format: 'wav', audio_codec: 'pcm_s16le', channels: 1, sample_rate: 16000 },\n        'export-audio': { operation: 'export/url', input: 'convert-audio' },\n      },\n    },\n  },\n}];"
+      },
+      "id": "c1a00001-0000-4000-8000-000000000001",
+      "name": "Encode Audio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        816
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://sync.api.cloudconvert.com/v2/jobs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "cloudConvertApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.cc_body }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "c1a00002-0000-4000-8000-000000000002",
+      "name": "Convert Audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        944,
+        752
+      ],
+      "credentials": {
+        "cloudConvertApi": {
+          "id": "e2txaTKrKhXbWydz",
+          "name": "CloudConvert account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const job = $input.first().json.data || {};\nif (job.status !== 'finished') {\n  const failed = (job.tasks || []).find((t) => t.status === 'error' && t.name !== 'export-audio') || (job.tasks || []).find((t) => t.status === 'error');\n  throw new Error(\"Conversion audio impossible : \" + (failed && failed.message ? failed.message : 'statut ' + job.status));\n}\nreturn $input.all();"
+      },
+      "id": "c1a00005-0000-4000-8000-000000000005",
+      "name": "Check Conversion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        544
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.data.tasks.filter(t => t.name === 'export-audio')[0].result.files[0].url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "audio"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "c1a00003-0000-4000-8000-000000000003",
+      "name": "Download Converted Audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1168,
+        672
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prep = $('Prepare Audio').first();\nconst conv = $input.first();\nreturn [{\n  json: Object.assign({}, prep.json, { audio_content_type: 'audio/wav; codecs=audio/pcm; samplerate=16000' }),\n  binary: { audio: conv.binary.audio },\n}];"
+      },
+      "id": "c1a00004-0000-4000-8000-000000000004",
+      "name": "Use Converted Audio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        608
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://{{ $('Settings').item.json.azure_region }}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language={{ $json.locale }}&format=detailed",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "={{ $json.audio_content_type }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "audio",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "3aad374d-44c9-4843-b46f-bc27376226ef",
+      "name": "Transcribe Speech",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        320
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "VnWZv0eLVqE1DQFg",
+          "name": "Header Auth account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prep = $('Use Converted Audio').first();\nconst sttAll = $input.all().map((i) => i.json);\nconst stt = sttAll[0] || {};\nconst best = (Array.isArray(stt.NBest) && stt.NBest[0]) || {};\nconst transcript = String(best.Display || stt.DisplayText || '').trim();\nconst scripted = prep.json.exercise_type === 'lecture' && prep.json.reference_text.trim() !== '';\nconst reference = scripted ? prep.json.reference_text.trim() : transcript;\nif (!reference) {\n  throw new Error(\"Aucune parole reconnue dans l'enregistrement (statut : \" + (stt.RecognitionStatus || 'inconnu') + ').');\n}\nconst cfg = {\n  ReferenceText: reference,\n  GradingSystem: 'HundredMark',\n  Granularity: 'Phoneme',\n  Dimension: 'Comprehensive',\n  EnableMiscue: scripted,\n  EnableProsodyAssessment: true,\n};\nconst header = Buffer.from(JSON.stringify(cfg), 'utf8').toString('base64');\nreturn [{\n  json: Object.assign({}, prep.json, { transcript: transcript, scripted: scripted, reference_used: reference, pa_header: header }),\n  binary: prep.binary,\n}];"
+      },
+      "id": "1090cb34-6353-49b3-aa60-b9dc6175150a",
+      "name": "Prepare Assessment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        256
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://{{ $('Settings').item.json.azure_region }}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language={{ $json.locale }}&format=detailed",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "={{ $json.audio_content_type }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Pronunciation-Assessment",
+              "value": "={{ $json.pa_header }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "audio",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "1e3deb01-e3e7-4aac-81ff-f875c4568079",
+      "name": "Assess Pronunciation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1168,
+        176
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "VnWZv0eLVqE1DQFg",
+          "name": "Header Auth account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prep = $('Prepare Assessment').first().json;\nconst resAll = $input.all().map((i) => i.json);\nconst res = resAll[0] || {};\nconst best = (Array.isArray(res.NBest) && res.NBest[0]) || {};\nconst pa = best.PronunciationAssessment || best;\nconst num = (v) => (typeof v === 'number' && !isNaN(v)) ? Math.round(v * 10) / 10 : null;\nconst errOf = (w) => ((w.PronunciationAssessment || {}).ErrorType || w.ErrorType || 'None');\nconst accOf = (w) => ((w.PronunciationAssessment || {}).AccuracyScore !== undefined ? w.PronunciationAssessment.AccuracyScore : w.AccuracyScore);\nconst words = Array.isArray(best.Words) ? best.Words : [];\nconst spoken = words.filter((w) => errOf(w) !== 'Omission' && typeof w.Offset === 'number');\nconst TICK = 10000000;\nlet pauses = 0;\nlet longPauses = 0;\nlet firstStart = null;\nlet lastEnd = null;\nlet prevEnd = null;\nfor (const w of spoken) {\n  const s = w.Offset;\n  const e = w.Offset + (w.Duration || 0);\n  if (firstStart === null) firstStart = s;\n  if (prevEnd !== null) {\n    const gap = (s - prevEnd) / TICK;\n    if (gap >= 0.3) pauses++;\n    if (gap >= 1) longPauses++;\n  }\n  prevEnd = e;\n  lastEnd = e;\n}\nlet speechSeconds = 0;\nif (firstStart !== null && lastEnd > firstStart) speechSeconds = (lastEnd - firstStart) / TICK;\nelse if (typeof res.Duration === 'number') speechSeconds = res.Duration / TICK;\nconst wpm = speechSeconds > 0 ? spoken.length / (speechSeconds / 60) : null;\nconst fillers = prep.language === 'en' ? ['um', 'uh', 'er', 'erm', 'hmm', 'mm'] : ['euh', 'heu', 'hum', 'bah', 'ben', 'hein', 'mmm'];\nconst tokens = String(best.Lexical || prep.transcript || '').toLowerCase().split(/\\s+/);\nlet hesitations = tokens.filter((t) => fillers.includes(t.replace(/[^a-zà-ÿ]/g, ''))).length;\nhesitations += words.filter((w) => errOf(w) === 'Insertion').length;\nconst weak = words.map((w) => {\n  const phon = (Array.isArray(w.Phonemes) ? w.Phonemes : [])\n    .map((p) => ({ p: p.Phoneme, s: (p.PronunciationAssessment || {}).AccuracyScore !== undefined ? p.PronunciationAssessment.AccuracyScore : p.AccuracyScore }))\n    .filter((p) => typeof p.s === 'number' && p.s < 60)\n    .map((p) => p.p);\n  return { word: w.Word, score: num(accOf(w)), error: errOf(w), weak_phonemes: phon };\n}).filter((w) => (w.score !== null && w.score < 70) || w.error !== 'None').slice(0, 15);\nconst mispronounced = weak.map((w) => w.word + (w.error !== 'None' ? ' (' + w.error + ')' : '') + (w.weak_phonemes.length ? ' [' + w.weak_phonemes.join(' ') + ']' : '')).join(', ');\nreturn [{\n  json: {\n    attempt_ref: prep.attempt_ref,\n    student_id: prep.student_id,\n    student_name: prep.student_name,\n    class_id: prep.class_id,\n    language: prep.language,\n    exercise_type: prep.exercise_type,\n    exercise_prompt: prep.exercise_prompt,\n    reference_text: prep.reference_text,\n    scripted: prep.scripted,\n    transcript: prep.transcript || String(best.Display || ''),\n    pron_score: num(pa.PronScore),\n    accuracy_score: num(pa.AccuracyScore),\n    fluency_score: num(pa.FluencyScore),\n    prosody_score: num(pa.ProsodyScore),\n    completeness_score: prep.scripted ? num(pa.CompletenessScore) : null,\n    words_per_minute: num(wpm),\n    pause_count: pauses,\n    long_pause_count: longPauses,\n    hesitation_count: hesitations,\n    speech_seconds: num(speechSeconds),\n    weak_words: weak,\n    mispronounced_words: mispronounced,\n  },\n}];"
+      },
+      "id": "41daf39e-9e89-4ac1-bdef-93261b643010",
+      "name": "Compute Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5.4-mini",
+          "cachedResultName": "gpt-5.4-mini"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=Données de l'enregistrement (JSON) :\n{{ JSON.stringify({ langue_exercice: $json.language === 'en' ? 'anglais' : 'français', type_exercice: $json.exercise_type, consigne: $json.exercise_prompt, texte_de_reference: $json.reference_text, transcription: $json.transcript, scores_sur_100: { prononciation_globale: $json.pron_score, precision: $json.accuracy_score, fluidite: $json.fluency_score, prosodie: $json.prosody_score, completude: $json.completeness_score }, debit_mots_par_minute: $json.words_per_minute, pauses: $json.pause_count, pauses_longues_plus_1s: $json.long_pause_count, hesitations: $json.hesitation_count, duree_parole_s: $json.speech_seconds, mots_faibles: $json.weak_words }) }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "instructions": "Tu es un coach d'expression orale bienveillant et précis pour des étudiants qui pratiquent le français ou l'anglais.\nTu reçois des mesures objectives (scores de prononciation Azure sur 100, débit, pauses, hésitations, mots mal prononcés avec phonèmes faibles) et la transcription.\nRédige tes explications en français. Les exemples de mots, de phrases et de corrections restent dans la langue de l'exercice.\nRègles :\n- Appuie-toi uniquement sur les mesures fournies ; n'invente pas d'erreurs de prononciation.\n- Pour une lecture, compare la transcription au texte de référence (mots omis, ajoutés, mal prononcés).\n- Pour une réponse à une question ou une présentation libre, corrige aussi la grammaire, le vocabulaire et la structure de la transcription.\n- Débit indicatif confortable : 120 à 160 mots par minute.\n- Donne 2 à 5 corrections concrètes, chacune avec un exemple et une astuce d'entraînement.\n- Reste encourageant et concis.",
+          "maxTokens": 1500,
+          "textFormat": {
+            "textOptions": {
+              "type": "json_schema",
+              "name": "oral_feedback",
+              "schema": "{\"type\":\"object\",\"properties\":{\"summary\":{\"type\":\"string\"},\"strengths\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"corrections\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"issue\":{\"type\":\"string\"},\"example\":{\"type\":\"string\"},\"tip\":{\"type\":\"string\"}},\"required\":[\"issue\",\"example\",\"tip\"],\"additionalProperties\":false}},\"fluency_advice\":{\"type\":\"string\"},\"next_exercise\":{\"type\":\"string\"}},\"required\":[\"summary\",\"strengths\",\"corrections\",\"fluency_advice\",\"next_exercise\"],\"additionalProperties\":false}",
+              "strict": true
+            }
+          }
+        }
+      },
+      "id": "51add4ea-a4f1-4949-857f-4fc19151a4d3",
+      "name": "Generate Feedback",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        1024,
+        128
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const m = $('Compute Metrics').first().json;\nconst out = $input.first().json;\nlet fb = null;\nconst parts = Array.isArray(out.output) ? out.output : [];\nfor (const o of parts) {\n  if (o && o.type === 'message' && Array.isArray(o.content)) {\n    for (const c of o.content) {\n      if (c && c.text !== undefined) fb = c.text;\n    }\n  }\n}\nif (fb === null && out.text !== undefined) fb = out.text;\nif (typeof fb === 'string') {\n  try { fb = JSON.parse(fb); } catch (e) { fb = { summary: fb }; }\n}\nfb = Object.assign({ summary: '', strengths: [], corrections: [], fluency_advice: '', next_exercise: '' }, fb || {});\nreturn [{\n  json: Object.assign({}, m, {\n    feedback: fb,\n    feedback_summary: fb.summary,\n    feedback_json: JSON.stringify(fb),\n    recorded_at: new Date().toISOString(),\n  }),\n}];"
+      },
+      "id": "1ff4e135-8d07-406a-adad-d030ef029696",
+      "name": "Build Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1376,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "9adVX0gHT9NJY1yu",
+          "cachedResultName": "oral_attempts"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "attempt_ref": "={{ $json.attempt_ref }}",
+            "student_id": "={{ $json.student_id }}",
+            "student_name": "={{ $json.student_name }}",
+            "class_id": "={{ $json.class_id }}",
+            "language": "={{ $json.language }}",
+            "exercise_type": "={{ $json.exercise_type }}",
+            "exercise_prompt": "={{ $json.exercise_prompt }}",
+            "transcript": "={{ $json.transcript }}",
+            "pron_score": "={{ $json.pron_score }}",
+            "accuracy_score": "={{ $json.accuracy_score }}",
+            "fluency_score": "={{ $json.fluency_score }}",
+            "prosody_score": "={{ $json.prosody_score }}",
+            "completeness_score": "={{ $json.completeness_score }}",
+            "words_per_minute": "={{ $json.words_per_minute }}",
+            "pause_count": "={{ $json.pause_count }}",
+            "long_pause_count": "={{ $json.long_pause_count }}",
+            "hesitation_count": "={{ $json.hesitation_count }}",
+            "speech_seconds": "={{ $json.speech_seconds }}",
+            "mispronounced_words": "={{ $json.mispronounced_words }}",
+            "feedback_summary": "={{ $json.feedback_summary }}",
+            "feedback_json": "={{ $json.feedback_json }}",
+            "recorded_at": "={{ $json.recorded_at }}"
+          },
+          "schema": [
+            {
+              "id": "attempt_ref",
+              "displayName": "attempt_ref",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "student_id",
+              "displayName": "student_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "student_name",
+              "displayName": "student_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "class_id",
+              "displayName": "class_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "language",
+              "displayName": "language",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "exercise_type",
+              "displayName": "exercise_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "exercise_prompt",
+              "displayName": "exercise_prompt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transcript",
+              "displayName": "transcript",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pron_score",
+              "displayName": "pron_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "accuracy_score",
+              "displayName": "accuracy_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fluency_score",
+              "displayName": "fluency_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "prosody_score",
+              "displayName": "prosody_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "completeness_score",
+              "displayName": "completeness_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "words_per_minute",
+              "displayName": "words_per_minute",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pause_count",
+              "displayName": "pause_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "long_pause_count",
+              "displayName": "long_pause_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "hesitation_count",
+              "displayName": "hesitation_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "speech_seconds",
+              "displayName": "speech_seconds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mispronounced_words",
+              "displayName": "mispronounced_words",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "feedback_summary",
+              "displayName": "feedback_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "feedback_json",
+              "displayName": "feedback_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recorded_at",
+              "displayName": "recorded_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "40f2312a-0924-412f-9c55-dd3d0a18e105",
+      "name": "Save Attempt",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1600,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ (() => { const r = $('Build Record').item.json; return { ok: true, attempt_ref: r.attempt_ref, transcript: r.transcript, scores: { pronunciation: r.pron_score, accuracy: r.accuracy_score, fluency: r.fluency_score, prosody: r.prosody_score, completeness: r.completeness_score }, fluency_metrics: { words_per_minute: r.words_per_minute, pauses: r.pause_count, long_pauses: r.long_pause_count, hesitations: r.hesitation_count, speech_seconds: r.speech_seconds }, weak_words: r.weak_words, feedback: r.feedback }; })() }}",
+        "options": {}
+      },
+      "id": "51768965-fe07-44b3-8764-ab0bd988659a",
+      "name": "Return Results",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1824,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "path": "oral-coach-progress",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "124ee803-f3b2-40ec-b118-880bca0a2523",
+      "name": "Open Progress Page",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        224
+      ],
+      "webhookId": "852f7627-3073-4df3-9180-06e797f12cb5"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "9adVX0gHT9NJY1yu",
+          "cachedResultName": "oral_attempts"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "class_id",
+              "keyValue": "={{ $json.query.class_id || '__none__' }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "491b69e0-5db9-45de-8b60-82677ff8decd",
+      "name": "Load Class Attempts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        272,
+        352
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const q = ($('Open Progress Page').first().json.query) || {};\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.student_id).map((r) => ({\n  attempt_ref: r.attempt_ref, student_id: r.student_id, student_name: r.student_name, class_id: r.class_id,\n  language: r.language, exercise_type: r.exercise_type, transcript: r.transcript,\n  pron_score: r.pron_score, accuracy_score: r.accuracy_score, fluency_score: r.fluency_score, prosody_score: r.prosody_score,\n  completeness_score: r.completeness_score, words_per_minute: r.words_per_minute, pause_count: r.pause_count,\n  long_pause_count: r.long_pause_count, hesitation_count: r.hesitation_count, mispronounced_words: r.mispronounced_words,\n  feedback_summary: r.feedback_summary, recorded_at: r.recorded_at || r.createdAt\n}));\nconst payload = { meta: { class_id: String(q.class_id || ''), student_id: String(q.student_id || '') }, rows: rows };\nconst b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');\nconst template = \"<!DOCTYPE html>\\n<html lang=\\\"fr\\\">\\n<head>\\n  <meta charset=\\\"UTF-8\\\">\\n  <meta name=\\\"viewport\\\" content=\\\"width=device-width, initial-scale=1.0\\\">\\n  <title>Coach d'expression orale - Suivi</title>\\n  <script src=\\\"https://cdn.tailwindcss.com\\\"></script>\\n  <script src=\\\"https://cdn.jsdelivr.net/npm/chart.js@4\\\"></script>\\n  <script defer src=\\\"https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js\\\"></script>\\n</head>\\n<body class=\\\"bg-slate-50 min-h-screen text-slate-800\\\">\\n<div x-data=\\\"app()\\\" x-init=\\\"init()\\\" class=\\\"max-w-6xl mx-auto p-6\\\">\\n  <header class=\\\"mb-6\\\">\\n    <h1 class=\\\"text-2xl font-bold\\\">Coach d'expression orale</h1>\\n    <p class=\\\"text-slate-500\\\">Classe <span class=\\\"font-semibold\\\" x-text=\\\"meta.class_id || '(non précisée)'\\\"></span> · <span x-text=\\\"rows.length\\\"></span> enregistrement(s)</p>\\n  </header>\\n\\n  <template x-if=\\\"!meta.class_id\\\">\\n    <div class=\\\"bg-amber-50 border border-amber-200 rounded p-4\\\">Ajoutez <code>?class_id=VOTRE_CLASSE</code> à l'adresse de la page (et <code>&amp;student_id=...</code> pour un étudiant).</div>\\n  </template>\\n\\n  <template x-if=\\\"meta.class_id && rows.length === 0\\\">\\n    <div class=\\\"bg-white rounded shadow p-6\\\">Aucun enregistrement pour cette classe pour l'instant.</div>\\n  </template>\\n\\n  <template x-if=\\\"rows.length > 0\\\">\\n    <div>\\n      <div class=\\\"flex flex-wrap gap-3 items-center mb-6\\\">\\n        <label class=\\\"font-medium\\\">Vue :</label>\\n        <select x-model=\\\"selected\\\" @change=\\\"renderChart()\\\" class=\\\"border rounded px-3 py-2 bg-white\\\">\\n          <option value=\\\"\\\">Toute la classe</option>\\n          <template x-for=\\\"s in students\\\" :key=\\\"s.student_id\\\">\\n            <option :value=\\\"s.student_id\\\" x-text=\\\"s.student_name + ' (' + s.student_id + ')'\\\"></option>\\n          </template>\\n        </select>\\n        <select x-model=\\\"lang\\\" @change=\\\"renderChart()\\\" class=\\\"border rounded px-3 py-2 bg-white\\\">\\n          <option value=\\\"\\\">Toutes les langues</option>\\n          <option value=\\\"fr\\\">Français</option>\\n          <option value=\\\"en\\\">Anglais</option>\\n        </select>\\n      </div>\\n\\n      <section x-show=\\\"!selected\\\" class=\\\"bg-white rounded-lg shadow overflow-x-auto mb-6\\\">\\n        <table class=\\\"min-w-full text-sm\\\">\\n          <thead class=\\\"bg-slate-100 text-left\\\">\\n            <tr>\\n              <th class=\\\"p-3\\\">Étudiant</th><th class=\\\"p-3\\\">Essais</th><th class=\\\"p-3\\\">Prononciation moy.</th>\\n              <th class=\\\"p-3\\\">Fluidité moy.</th><th class=\\\"p-3\\\">Prosodie moy.</th><th class=\\\"p-3\\\">Débit moy. (mots/min)</th>\\n              <th class=\\\"p-3\\\">Dernier score</th><th class=\\\"p-3\\\">Évolution</th>\\n            </tr>\\n          </thead>\\n          <tbody>\\n            <template x-for=\\\"s in studentStats()\\\" :key=\\\"s.student_id\\\">\\n              <tr class=\\\"border-t hover:bg-slate-50 cursor-pointer\\\" @click=\\\"selected = s.student_id; renderChart()\\\">\\n                <td class=\\\"p-3 font-medium\\\" x-text=\\\"s.student_name\\\"></td>\\n                <td class=\\\"p-3\\\" x-text=\\\"s.count\\\"></td>\\n                <td class=\\\"p-3\\\" x-text=\\\"fmt(s.pron)\\\"></td>\\n                <td class=\\\"p-3\\\" x-text=\\\"fmt(s.fluency)\\\"></td>\\n                <td class=\\\"p-3\\\" x-text=\\\"fmt(s.prosody)\\\"></td>\\n                <td class=\\\"p-3\\\" x-text=\\\"fmt(s.wpm)\\\"></td>\\n                <td class=\\\"p-3\\\" x-text=\\\"fmt(s.last)\\\"></td>\\n                <td class=\\\"p-3\\\" :class=\\\"s.delta >= 0 ? 'text-emerald-600' : 'text-rose-600'\\\" x-text=\\\"s.count > 1 ? (s.delta >= 0 ? '+' : '') + fmt(s.delta) : '-'\\\"></td>\\n              </tr>\\n            </template>\\n          </tbody>\\n        </table>\\n      </section>\\n\\n      <section class=\\\"bg-white rounded-lg shadow p-4 mb-6\\\">\\n        <h2 class=\\\"font-semibold mb-2\\\" x-text=\\\"selected ? 'Progression de ' + studentName(selected) : 'Moyenne de la classe par jour'\\\"></h2>\\n        <canvas id=\\\"chart\\\" height=\\\"110\\\"></canvas>\\n      </section>\\n\\n      <section x-show=\\\"selected\\\" class=\\\"space-y-4\\\">\\n        <template x-for=\\\"r in filtered().slice().reverse()\\\" :key=\\\"r.attempt_ref\\\">\\n          <article class=\\\"bg-white rounded-lg shadow p-4\\\">\\n            <div class=\\\"flex flex-wrap justify-between gap-2 mb-2\\\">\\n              <div class=\\\"font-semibold\\\"><span x-text=\\\"exerciseLabel(r.exercise_type)\\\"></span> · <span x-text=\\\"r.language === 'en' ? 'Anglais' : 'Français'\\\"></span></div>\\n              <div class=\\\"text-slate-500 text-sm\\\" x-text=\\\"new Date(r.recorded_at).toLocaleString('fr-FR')\\\"></div>\\n            </div>\\n            <div class=\\\"grid grid-cols-2 md:grid-cols-6 gap-2 text-sm mb-3\\\">\\n              <div class=\\\"bg-slate-50 rounded p-2\\\">Prononciation<br><b x-text=\\\"fmt(r.pron_score)\\\"></b></div>\\n              <div class=\\\"bg-slate-50 rounded p-2\\\">Précision<br><b x-text=\\\"fmt(r.accuracy_score)\\\"></b></div>\\n              <div class=\\\"bg-slate-50 rounded p-2\\\">Fluidité<br><b x-text=\\\"fmt(r.fluency_score)\\\"></b></div>\\n              <div class=\\\"bg-slate-50 rounded p-2\\\">Prosodie<br><b x-text=\\\"fmt(r.prosody_score)\\\"></b></div>\\n              <div class=\\\"bg-slate-50 rounded p-2\\\">Débit<br><b x-text=\\\"fmt(r.words_per_minute) + ' mots/min'\\\"></b></div>\\n              <div class=\\\"bg-slate-50 rounded p-2\\\">Pauses / hésitations<br><b x-text=\\\"(r.pause_count ?? 0) + ' / ' + (r.hesitation_count ?? 0)\\\"></b></div>\\n            </div>\\n            <p class=\\\"text-sm mb-1\\\"><span class=\\\"font-medium\\\">Transcription :</span> <span x-text=\\\"r.transcript\\\"></span></p>\\n            <p class=\\\"text-sm mb-1\\\" x-show=\\\"r.mispronounced_words\\\"><span class=\\\"font-medium\\\">Mots à retravailler :</span> <span x-text=\\\"r.mispronounced_words\\\"></span></p>\\n            <p class=\\\"text-sm text-indigo-700\\\" x-text=\\\"r.feedback_summary\\\"></p>\\n          </article>\\n        </template>\\n      </section>\\n    </div>\\n  </template>\\n</div>\\n\\n<script id=\\\"__data\\\" type=\\\"application/json\\\">__DATA_PLACEHOLDER__</script>\\n<script>\\nfunction app() {\\n  const payload = JSON.parse(new TextDecoder().decode(\\n    Uint8Array.from(atob(document.getElementById('__data').textContent), (c) => c.charCodeAt(0))\\n  ));\\n  return {\\n    rows: payload.rows || [],\\n    meta: payload.meta || {},\\n    selected: (payload.meta && payload.meta.student_id) || '',\\n    lang: '',\\n    chart: null,\\n    students: [],\\n    init() {\\n      const map = {};\\n      this.rows.forEach(r => { map[r.student_id] = r.student_name || r.student_id; });\\n      this.students = Object.keys(map).sort().map(id => ({ student_id: id, student_name: map[id] }));\\n      this.$nextTick(() => this.renderChart());\\n    },\\n    fmt(v) { return (v === null || v === undefined || isNaN(v)) ? '-' : Math.round(Number(v) * 10) / 10; },\\n    avg(list) { const v = list.filter(x => x !== null && x !== undefined && !isNaN(x)).map(Number); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; },\\n    studentName(id) { const s = this.students.find(x => x.student_id === id); return s ? s.student_name : id; },\\n    exerciseLabel(t) { return ({ lecture: 'Lecture de texte', question: 'Réponse à une question', presentation: 'Présentation libre' })[t] || t; },\\n    filtered() {\\n      return this.rows\\n        .filter(r => !this.lang || r.language === this.lang)\\n        .filter(r => !this.selected || r.student_id === this.selected)\\n        .sort((a, b) => new Date(a.recorded_at) - new Date(b.recorded_at));\\n    },\\n    studentStats() {\\n      return this.students.map(s => {\\n        const list = this.rows.filter(r => r.student_id === s.student_id && (!this.lang || r.language === this.lang))\\n          .sort((a, b) => new Date(a.recorded_at) - new Date(b.recorded_at));\\n        const first = list.length ? list[0].pron_score : null;\\n        const last = list.length ? list[list.length - 1].pron_score : null;\\n        return {\\n          ...s, count: list.length,\\n          pron: this.avg(list.map(r => r.pron_score)),\\n          fluency: this.avg(list.map(r => r.fluency_score)),\\n          prosody: this.avg(list.map(r => r.prosody_score)),\\n          wpm: this.avg(list.map(r => r.words_per_minute)),\\n          last: last, delta: (first !== null && last !== null) ? last - first : 0,\\n        };\\n      }).filter(s => s.count > 0);\\n    },\\n    renderChart() {\\n      const el = document.getElementById('chart');\\n      if (!el || typeof Chart === 'undefined') return;\\n      let labels = [], pron = [], flu = [], pros = [];\\n      const list = this.filtered();\\n      if (this.selected) {\\n        labels = list.map(r => new Date(r.recorded_at).toLocaleDateString('fr-FR'));\\n        pron = list.map(r => r.pron_score); flu = list.map(r => r.fluency_score); pros = list.map(r => r.prosody_score);\\n      } else {\\n        const byDay = {};\\n        list.forEach(r => { const d = String(r.recorded_at).slice(0, 10); (byDay[d] = byDay[d] || []).push(r); });\\n        labels = Object.keys(byDay).sort();\\n        pron = labels.map(d => this.avg(byDay[d].map(r => r.pron_score)));\\n        flu = labels.map(d => this.avg(byDay[d].map(r => r.fluency_score)));\\n        pros = labels.map(d => this.avg(byDay[d].map(r => r.prosody_score)));\\n      }\\n      if (this.chart) this.chart.destroy();\\n      this.chart = new Chart(el, {\\n        type: 'line',\\n        data: { labels, datasets: [\\n          { label: 'Prononciation', data: pron, borderColor: '#4f46e5', tension: 0.3 },\\n          { label: 'Fluidité', data: flu, borderColor: '#059669', tension: 0.3 },\\n          { label: 'Prosodie', data: pros, borderColor: '#d97706', tension: 0.3 },\\n        ] },\\n        options: { scales: { y: { min: 0, max: 100 } } },\\n      });\\n    },\\n  };\\n}\\n</script>\\n</body>\\n</html>\\n\";\nreturn [{ json: { html: template.replace('__DATA_PLACEHOLDER__', b64) } }];"
+      },
+      "id": "d97a8f8f-93da-4b72-88ea-6ee76d63007a",
+      "name": "Render Dashboard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "76266159-25d3-4587-b94a-6d0374378bd2",
+      "name": "Send Page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        352
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Recording": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Prepare Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Audio": {
+      "main": [
+        [
+          {
+            "node": "Encode Audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Encode Audio": {
+      "main": [
+        [
+          {
+            "node": "Convert Audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert Audio": {
+      "main": [
+        [
+          {
+            "node": "Check Conversion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Conversion": {
+      "main": [
+        [
+          {
+            "node": "Download Converted Audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Converted Audio": {
+      "main": [
+        [
+          {
+            "node": "Use Converted Audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Converted Audio": {
+      "main": [
+        [
+          {
+            "node": "Transcribe Speech",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Speech": {
+      "main": [
+        [
+          {
+            "node": "Prepare Assessment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Assessment": {
+      "main": [
+        [
+          {
+            "node": "Assess Pronunciation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assess Pronunciation": {
+      "main": [
+        [
+          {
+            "node": "Compute Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Metrics": {
+      "main": [
+        [
+          {
+            "node": "Generate Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Feedback": {
+      "main": [
+        [
+          {
+            "node": "Build Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Record": {
+      "main": [
+        [
+          {
+            "node": "Save Attempt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Attempt": {
+      "main": [
+        [
+          {
+            "node": "Return Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open Progress Page": {
+      "main": [
+        [
+          {
+            "node": "Load Class Attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Class Attempts": {
+      "main": [
+        [
+          {
+            "node": "Render Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Dashboard": {
+      "main": [
+        [
+          {
+            "node": "Send Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "419f3979-c75b-460e-8286-369265f97690",
+  "meta": {
+    "instanceId": "83d0ee019975189bb84eb8d1d99deb1d1d8289a12caa86b01d223212c08daacc"
+  },
+  "nodeGroups": [
+    {
+      "id": "ea0702d0-0300-445c-9113-1462a22a4e66",
+      "name": "Score pronunciation",
+      "nodeIds": [
+        "df654dcd-b91f-461a-8692-d067dafb0dae",
+        "c1a00001-0000-4000-8000-000000000001",
+        "c1a00002-0000-4000-8000-000000000002",
+        "c1a00005-0000-4000-8000-000000000005",
+        "c1a00003-0000-4000-8000-000000000003",
+        "c1a00004-0000-4000-8000-000000000004",
+        "3aad374d-44c9-4843-b46f-bc27376226ef",
+        "1090cb34-6353-49b3-aa60-b9dc6175150a",
+        "1e3deb01-e3e7-4aac-81ff-f875c4568079",
+        "41daf39e-9e89-4ac1-bdef-93261b643010",
+        "a69f344c-ddc9-4ba8-a87c-f207e358c8e3"
+      ],
+      "description": "Checks the upload, converts any audio format to WAV, scores pronunciation and fluency; replies with an error if a step fails"
+    },
+    {
+      "id": "a81c510b-5933-4e2b-a8cc-f47618bb0a5a",
+      "name": "Coach and record",
+      "nodeIds": [
+        "51add4ea-a4f1-4949-857f-4fc19151a4d3",
+        "1ff4e135-8d07-406a-adad-d030ef029696",
+        "40f2312a-0924-412f-9c55-dd3d0a18e105",
+        "51768965-fe07-44b3-8764-ab0bd988659a"
+      ],
+      "description": "Writes personalised corrections and tips, stores the attempt for progress tracking, and replies to your site"
+    },
+    {
+      "id": "1602c5c4-9c83-4192-a3ee-4ca1eaa7caea",
+      "name": "Show progress page",
+      "nodeIds": [
+        "491b69e0-5db9-45de-8b60-82677ff8decd",
+        "d97a8f8f-93da-4b72-88ea-6ee76d63007a",
+        "76266159-25d3-4587-b94a-6d0374378bd2"
+      ],
+      "description": "Opened by class link: shows class averages, each student history and score trends over time"
+    }
+  ],
+  "id": "yNdco5IepHL7dozG",
+  "tags": []
+}

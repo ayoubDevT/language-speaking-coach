@@ -1,0 +1,256 @@
+@let result = data();
+@let oral = result.oralCoach;
+<section class="report" aria-label="Rapport de session">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">VOTRE RETOUR D’ENTRAÎNEMENT</p>
+      <h2>Rapport de session</h2>
+    </div>
+    <span class="status-tag" [class.warning]="result.source === 'DEMO'"
+      ><app-icon [name]="result.source === 'DEMO' ? 'info' : 'check'" />{{
+        result.source === "DEMO" ? "Exemple de rapport" : "Analyse terminée"
+      }}</span
+    >
+  </div>
+  @if (result.source === "DEMO") {
+    <div class="notice notice-warning demo-notice">
+      <app-icon name="info" />
+      <div>
+        <strong>DÉMONSTRATION — DONNÉES D’EXEMPLE</strong>
+        <p>
+          Ce rapport ne décrit pas votre enregistrement. Les scores et la
+          transcription correspondent à un exemple fixe.
+        </p>
+      </div>
+    </div>
+  }
+  @if (result.source === "N8N") {
+    @if (result.history; as context) {
+      <div
+        class="notice notice-info"
+        role="note"
+        aria-label="Contexte des conseils"
+      >
+        <app-icon name="chart" />
+        <div>
+          <strong>{{
+            context.sessionCount
+              ? "Votre progression en contexte"
+              : "Un premier point de repère"
+          }}</strong>
+          @if (context.sessionCount) {
+            <p>
+              Un résumé de {{ context.sessionCount }}
+              {{
+                context.sessionCount === 1
+                  ? "rapport réel comparable"
+                  : "rapports réels comparables"
+              }}
+              a accompagné cette analyse : même langue, type d’exercice et
+              niveau {{ context.level }}.
+              {{
+                context.scope === "CLASSROOM"
+                  ? "Le résumé contient uniquement les résultats de cette classe."
+                  : "Le résumé contient uniquement vos entraînements personnels."
+              }}
+            </p>
+          } @else {
+            <p>
+              Aucun rapport réel récent comparable dans cet espace. Les conseils
+              reposent sur cet exercice et votre niveau.
+            </p>
+          }
+        </div>
+      </div>
+    }
+  }
+  <div class="report-score-grid">
+    <article class="score-card score-primary">
+      <span class="score-label">Fluidité</span
+      ><strong>{{ oral ? oral.scores.fluency : result.metrics.fluencyScore }}<small>/ 100</small></strong
+      ><span>Aisance globale estimée</span>
+    </article>
+    <article class="score-card">
+      <span class="score-label">{{ oral ? "Prononciation" : "Prononciation estimée" }}</span
+      ><strong
+        >{{ (oral ? oral.scores.pronunciation : result.pronunciationScore) ?? "—"
+        }}<small>
+          @if (result.pronunciationScore !== null) {
+            / 100
+          }
+        </small></strong
+      ><span>{{
+        result.pronunciationScore === null
+          ? "Estimation indisponible"
+          : oral ? "Score fourni par le service d’analyse" : "Indicateur de reconnaissance"
+      }}</span>
+    </article>
+    <article class="score-card">
+      <span class="score-label">Débit de parole</span
+      ><strong
+        >{{ result.metrics.wordsPerMinute.toFixed(1)
+        }}<small>mots/min</small></strong
+      ><span>{{ result.duration.toFixed(1) }} {{ oral ? "secondes de parole" : "secondes analysées" }}</span>
+    </article>
+    @if (oral) {
+      <article class="score-card"><span class="score-label">Précision</span><strong>{{ oral.scores.accuracy ?? "—" }}</strong><span>{{ oral.scores.accuracy === null ? "Non disponible" : "Score sur 100" }}</span></article>
+      <article class="score-card"><span class="score-label">Complétude</span><strong>{{ oral.scores.completeness ?? "—" }}</strong><span>{{ oral.scores.completeness === null ? "Non disponible" : "Score sur 100" }}</span></article>
+      <article class="score-card"><span class="score-label">Prosodie</span><strong>{{ oral.scores.prosody ?? "—" }}</strong><span>{{ oral.scores.prosody === null ? "Non disponible" : "Score sur 100" }}</span></article>
+    }
+  </div>
+  <div class="report-facts">
+    <span
+      ><app-icon name="clock" />{{ result.metrics.pauses }} pauses ·
+      {{ result.metrics.pauseSeconds === null ? "durée des silences non fournie" : result.metrics.pauseSeconds.toFixed(1) + " s de silence" }}</span
+    ><span
+      ><app-icon name="chat" />{{
+        result.metrics.hesitations
+      }}
+      hésitations</span
+    ><span
+      ><app-icon name="shield" />Confiance :
+      {{
+        result.confidence === null
+          ? "non fournie"
+          : (result.confidence * 100).toFixed(0) + " %"
+      }}</span
+    >
+  </div>
+  @if (oral) {
+    <article class="panel" aria-label="Bilan de l’analyse">
+      <h3>Bilan de votre prise de parole</h3>
+      <p>{{ oral.feedback.summary }}</p>
+      <h4>Vos points forts</h4>
+      <ul>@for (strength of oral.feedback.strengths; track $index) { <li>{{ strength }}</li> }</ul>
+      <p>{{ oral.fluency_metrics.long_pauses }} pauses longues</p>
+    </article>
+  }
+  <div class="report-columns">
+    <article class="panel transcript-panel">
+      <div class="panel-title">
+        <span class="icon-tile lavender"><app-icon name="chat" /></span>
+        <h3>
+          {{
+            result.source === "DEMO"
+              ? "Exemple de transcription"
+              : "Votre
+          transcription"
+          }}
+        </h3>
+      </div>
+      <p class="transcript">{{ result.transcript }}</p>
+      @if (result.words.length) {
+      <details>
+        <summary>Mots horodatés <app-icon name="chevron" /></summary>
+        <ol class="word-timeline">
+          @for (word of result.words; track $index) {
+            <li>
+              <time
+                >{{ word.start.toFixed(2) }} – {{ word.end.toFixed(2) }} s</time
+              ><span>{{ word.text }}</span>
+            </li>
+          }
+        </ol>
+      </details>
+      } @else {
+        <p class="legal-note">Horodatages des mots non fournis par ce service.</p>
+      }
+    </article>
+    <article class="panel">
+      <div class="panel-title">
+        <span class="icon-tile peach"><app-icon name="spark" /></span>
+        <h3>
+          {{
+            result.source === "DEMO"
+              ? "Exemples de conseils"
+              : "Conseils
+          personnalisés"
+          }}
+        </h3>
+      </div>
+      @if (oral) {
+        <h4>Conseil de fluidité</h4><p>{{ oral.feedback.fluency_advice }}</p>
+        <h4>Votre prochain exercice</h4><p>{{ oral.feedback.next_exercise }}</p>
+      } @else {
+      <ul class="advice-list">
+        @for (
+          item of result.source === "DEMO"
+            ? [
+                "Exemple de conseil :
+        entraînez-vous à articuler et faites une courte pause entre vos
+        phrases.",
+              ]
+            : result.advice;
+          track $index
+        ) {
+          <li>
+            <span class="advice-number">{{ $index + 1 }}</span>
+            <p>{{ item }}</p>
+          </li>
+        } @empty {
+          <li><p>Aucun conseil supplémentaire pour cette session.</p></li>
+        }
+      </ul>
+      }
+    </article>
+  </div>
+  <article class="panel">
+    <div class="panel-title">
+      <span class="icon-tile mint"><app-icon name="check" /></span>
+      <h3>Corrections et pistes de travail</h3>
+    </div>
+    @if (oral) {
+      <ul class="correction-list">
+        @for (correction of oral.feedback.corrections; track $index) {
+          <li><app-icon name="arrow" /><div><strong>{{ correction.issue }}</strong>
+            @if (correction.example) { <p>{{ correction.example }}</p> }
+            <p>{{ correction.tip }}</p>
+          </div></li>
+        } @empty { <li>Aucune correction signalée.</li> }
+      </ul>
+      @if (oral.weak_words.length) {
+        <h4>Mots à travailler</h4>
+        <ul class="correction-list">
+          @for (word of oral.weak_words; track $index) {
+            <li><div><strong>{{ word.word }} · {{ word.score }}/100</strong>
+              @if (word.error) { <span> · {{ errorLabel(word.error) }}</span> }
+              @if (phonemes(word.weak_phonemes); as sounds) {
+                @if (sounds.length) { <p>Phonèmes à travailler : {{ sounds.join(", ") }}</p> }
+              }
+            </div></li>
+          }
+        </ul>
+      }
+    } @else {
+    <ul class="correction-list">
+      @for (item of result.corrections; track $index) {
+        <li>
+          <app-icon name="arrow" /><span>{{ item }}</span>
+        </li>
+      } @empty {
+        <li>
+          <app-icon name="check" /><span>Aucune correction signalée.</span>
+        </li>
+      }
+    </ul>
+    @if (result.wordsToPractice.length) {
+      <h4>Mots de référence à retravailler</h4>
+      <div class="word-tags">
+        @for (word of result.wordsToPractice; track $index) {
+          <span>{{ word }}</span>
+        }
+      </div>
+    }
+  }
+  </article>
+  <p class="legal-note">
+    <app-icon name="info" />
+    @if (oral) {
+      Scores et conseils fournis par le service d’analyse. Les mesures non fournies restent indisponibles.
+      Ces indicateurs servent à l’entraînement et ne constituent pas une évaluation officielle.
+    } @else {
+      La prononciation est une estimation fondée sur le texte reconnu et la confiance de transcription.
+      Elle ne remplace pas une analyse phonétique et n’a pas de valeur d’évaluation officielle.
+    }
+  </p>
+</section>

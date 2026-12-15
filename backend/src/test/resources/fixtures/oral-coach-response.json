@@ -1,0 +1,22 @@
+{
+  "ok": true,
+  "attempt_ref": "fixture-oral-coach",
+  "transcript": "Voici une paire de baskets à 200 dirhams avec une étiquette moins 20%, combien allez-vous vraiment payer ?",
+  "scores": {"pronunciation":72.2,"accuracy":85,"fluency":61,"prosody":null,"completeness":93},
+  "fluency_metrics":{"words_per_minute":167.6,"pauses":2,"long_pauses":0,"hesitations":5,"speech_seconds":6.8},
+  "weak_words":[
+    {"word":"pour","score":0,"error":"Mispronunciation","weak_phonemes":["", "", ""]},
+    {"word":"vingt","score":0,"error":"Insertion","weak_phonemes":["", ""]},
+    {"word":"à","score":100,"error":"Insertion","weak_phonemes":[]},
+    {"word":"moins","score":44,"error":"Insertion","weak_phonemes":["", "", ""]},
+    {"word":"vingt","score":40,"error":"Insertion","weak_phonemes":[""]},
+    {"word":"paire","score":54,"error":"Insertion","weak_phonemes":["", ""]}
+  ],
+  "feedback":{
+    "summary":"Lecture globalement compréhensible et assez précise, avec une bonne complétude.",
+    "strengths":["Prononciation globale solide (72,2/100).", "Texte presque entièrement couvert (93/100)."],
+    "corrections":[{"issue":"Débit un peu trop rapide","example":"167,6 mots/minute","tip":"Ralentis légèrement sur les nombres."}],
+    "fluency_advice":"Ton rythme est dynamique. Ralentis légèrement pour gagner en stabilité.",
+    "next_exercise":"Refais la même phrase trois fois en marquant les pauses."
+  }
+}
